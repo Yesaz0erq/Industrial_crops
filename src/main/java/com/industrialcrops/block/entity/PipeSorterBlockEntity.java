@@ -121,17 +121,28 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
         return blacklist ? !matched : matched;
     }
 
+    private static final Direction[] DIRECTIONS = Direction.values();
+
     private void distributeItems() {
         if (level == null) return;
+        int firstNonEmpty = -1;
+        for (int slot = 0; slot < buffer.getSlots(); slot++) {
+            if (!buffer.getStackInSlot(slot).isEmpty()) {
+                firstNonEmpty = slot;
+                break;
+            }
+        }
+        if (firstNonEmpty < 0) return;
         List<HandlerEndpoint> targets = collectTargets();
         if (targets.isEmpty()) return;
 
-        for (int slot = 0; slot < buffer.getSlots(); slot++) {
+        for (int slot = firstNonEmpty; slot < buffer.getSlots(); slot++) {
             ItemStack stored = buffer.getStackInSlot(slot);
             if (stored.isEmpty()) continue;
             int amount = Math.min(TRANSFER_RATE, stored.getCount());
+            ItemStack probe = stored.copyWithCount(amount);
             for (HandlerEndpoint target : targets) {
-                int accepted = getInsertableAmount(target.handler(), stored.copyWithCount(amount));
+                int accepted = getInsertableAmount(target.handler(), probe);
                 if (accepted <= 0) continue;
 
                 ItemStack extracted = buffer.extractItem(slot, accepted, false);
@@ -145,19 +156,23 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
     private List<HandlerEndpoint> collectTargets() {
         List<HandlerEndpoint> targets = new ArrayList<>();
         if (level == null) return targets;
-        for (Direction direction : Direction.values()) {
+        for (Direction direction : DIRECTIONS) {
             BlockPos targetPos = worldPosition.relative(direction);
-            if (PipeTransferUtil.isPipe(level.getBlockState(targetPos))) continue;
+            if (!level.hasChunkAt(targetPos)) continue;
+            BlockState targetState = level.getBlockState(targetPos);
+            if (PipeTransferUtil.isPipe(targetState) || !targetState.hasBlockEntity()) continue;
             var blockEntity = level.getBlockEntity(targetPos);
-            if (blockEntity != null) blockEntity.getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
-                    .ifPresent(handler -> targets.add(new HandlerEndpoint(targetPos, handler)));
+            if (blockEntity != null) {
+                IItemHandler handler = blockEntity.getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite()).orElse(null);
+                if (handler != null) targets.add(new HandlerEndpoint(targetPos, handler));
+            }
         }
         return targets;
     }
 
     private static int getInsertableAmount(IItemHandler handler, ItemStack stack) {
         int original = stack.getCount();
-        ItemStack remaining = stack.copy();
+        ItemStack remaining = stack;
         for (int slot = 0; slot < handler.getSlots() && !remaining.isEmpty(); slot++) {
             remaining = handler.insertItem(slot, remaining, true);
         }
@@ -174,10 +189,6 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
 
     private void setChangedAndUpdate() {
         setChanged();
-        if (level != null) {
-            BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
-        }
     }
 
     @Override
@@ -208,6 +219,18 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
         return cap == ForgeCapabilities.ITEM_HANDLER ? itemCapability.cast() : super.getCapability(cap, side);
     }
     @Override public void invalidateCaps() { super.invalidateCaps(); itemCapability.invalidate(); }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        PipeTransferUtil.topologyChanged();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        PipeTransferUtil.topologyChanged();
+    }
 
     @Override
     public Component getDisplayName() {

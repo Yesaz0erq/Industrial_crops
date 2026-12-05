@@ -6,6 +6,7 @@ import com.industrialcrops.machine.MachineInventoryHelper;
 import com.industrialcrops.recipe.MixerRecipeDisplay;
 import com.industrialcrops.recipe.MixerRecipes;
 import com.industrialcrops.registry.ModBlockEntities;
+import com.industrialcrops.registry.ModBlocks;
 import com.industrialcrops.registry.ModItems;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,26 +29,23 @@ public final class MixerBlockEntity extends BlockEntity {
     public static final int BAG_SLOT = INGREDIENT_SLOT_START + INGREDIENT_SLOT_COUNT;
     public static final int OUTPUT_SLOT = BAG_SLOT + 1;
     public static final int TOTAL_SLOTS = OUTPUT_SLOT + 1;
-    public static final int MAX_PROGRESS = 120;
+    private static final int MAX_PROGRESS = 120;
+    public static final int IRON_MAX_PROGRESS = 60;
 
     private int activeRecipe = -1;
     private int progress;
+    private boolean recipeCheckDirty = true;
     private final List<ItemStack> legacyOverflow = new ArrayList<>();
 
     private final ItemStackHandler inventory = new ItemStackHandler(TOTAL_SLOTS) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            if (activeRecipe >= 0 || !getStackInSlot(OUTPUT_SLOT).isEmpty()) {
-                return false;
-            }
-            if (slot >= INGREDIENT_SLOT_START && slot < INGREDIENT_SLOT_START + INGREDIENT_SLOT_COUNT) {
-                return MixerRecipes.isIngredient(stack);
-            }
-            return slot == BAG_SLOT && isEmptyBag(stack);
+            return activeRecipe < 0 && getStackInSlot(OUTPUT_SLOT).isEmpty() && acceptsInSlot(slot, stack);
         }
 
         @Override
         protected void onContentsChanged(int slot) {
+            recipeCheckDirty = true;
             setChanged();
         }
     };
@@ -75,6 +73,17 @@ public final class MixerBlockEntity extends BlockEntity {
 
     public static boolean isEmptyBag(ItemStack stack) {
         return stack.is(ModItems.EMPTY_BAG.get());
+    }
+
+    public static boolean acceptsInSlot(int slot, ItemStack stack) {
+        if (slot >= INGREDIENT_SLOT_START && slot < BAG_SLOT) {
+            return MixerRecipes.isIngredient(stack);
+        }
+        return slot == BAG_SLOT && isEmptyBag(stack);
+    }
+
+    public int getProgress() {
+        return progress;
     }
 
     public ItemStack insertIngredient(ItemStack stack, boolean simulate) {
@@ -169,7 +178,8 @@ public final class MixerBlockEntity extends BlockEntity {
         if (progress == 1 || progress % 20 == 0) {
             level.playSound(null, pos, SoundEvents.GRINDSTONE_USE, SoundSource.BLOCKS, 0.25F, 0.8F);
         }
-        if (progress < MAX_PROGRESS) {
+        int duration = getBlockState().is(ModBlocks.IRON_MIXER.get()) ? IRON_MAX_PROGRESS : MAX_PROGRESS;
+        if (progress < duration) {
             setChanged();
             return;
         }
@@ -182,10 +192,11 @@ public final class MixerBlockEntity extends BlockEntity {
     }
 
     private void tryStartStoredBag() {
-        if (activeRecipe >= 0 || !inventory.getStackInSlot(OUTPUT_SLOT).isEmpty()
+        if (!recipeCheckDirty || activeRecipe >= 0 || !inventory.getStackInSlot(OUTPUT_SLOT).isEmpty()
                 || !isEmptyBag(inventory.getStackInSlot(BAG_SLOT))) {
             return;
         }
+        recipeCheckDirty = false;
         int recipeIndex = findBestMatchingRecipe();
         if (recipeIndex >= 0) {
             activeRecipe = recipeIndex;
@@ -204,8 +215,12 @@ public final class MixerBlockEntity extends BlockEntity {
             if (!hasIngredients(recipe)) {
                 continue;
             }
-            int ingredientTypes = recipe.inputs().size();
-            int totalCount = recipe.inputs().stream().mapToInt(ItemStack::getCount).sum();
+            List<ItemStack> inputs = recipe.inputs();
+            int ingredientTypes = inputs.size();
+            int totalCount = 0;
+            for (int i = 0; i < ingredientTypes; i++) {
+                totalCount += inputs.get(i).getCount();
+            }
             if (ingredientTypes > bestIngredientTypes
                     || ingredientTypes == bestIngredientTypes && totalCount > bestTotalCount) {
                 bestIndex = index;
@@ -254,6 +269,7 @@ public final class MixerBlockEntity extends BlockEntity {
     private void cancelMixing() {
         activeRecipe = -1;
         progress = 0;
+        recipeCheckDirty = true;
         setChanged();
     }
 
@@ -284,6 +300,7 @@ public final class MixerBlockEntity extends BlockEntity {
             activeRecipe = -1;
             progress = 0;
         }
+        recipeCheckDirty = true;
     }
 
     private void migrateLegacyInventory(int savedSize) {

@@ -24,10 +24,14 @@ public final class WorldVolumeOutlineRenderer {
         NORMAL(SKY_BLUE),
         INVALID(INVALID_RED);
 
-        private final int color;
+        private final float red;
+        private final float green;
+        private final float blue;
 
         Status(int color) {
-            this.color = color;
+            this.red = ((color >> 16) & 0xFF) / 255.0F;
+            this.green = ((color >> 8) & 0xFF) / 255.0F;
+            this.blue = (color & 0xFF) / 255.0F;
         }
     }
 
@@ -43,7 +47,10 @@ public final class WorldVolumeOutlineRenderer {
             BlockPos pos,
             Status status
     ) {
-        renderBox(poseStack, buffers, new AABB(pos), status);
+        renderBox(poseStack, buffers,
+                pos.getX(), pos.getY(), pos.getZ(),
+                pos.getX() + 1.0D, pos.getY() + 1.0D, pos.getZ() + 1.0D,
+                status);
     }
 
     public static void renderBox(
@@ -52,34 +59,62 @@ public final class WorldVolumeOutlineRenderer {
             AABB bounds,
             Status status
     ) {
+        renderBox(poseStack, buffers,
+                bounds.minX, bounds.minY, bounds.minZ,
+                bounds.maxX, bounds.maxY, bounds.maxZ,
+                status);
+    }
+
+    public static void renderBox(
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ,
+            Status status
+    ) {
         VertexConsumer vertices = buffers.getBuffer(renderType());
-        AABB box = bounds.inflate(SURFACE_OFFSET);
-        float red = ((status.color >> 16) & 0xFF) / 255.0F;
-        float green = ((status.color >> 8) & 0xFF) / 255.0F;
-        float blue = (status.color & 0xFF) / 255.0F;
+        double x0 = minX - SURFACE_OFFSET;
+        double y0 = minY - SURFACE_OFFSET;
+        double z0 = minZ - SURFACE_OFFSET;
+        double x1 = maxX + SURFACE_OFFSET;
+        double y1 = maxY + SURFACE_OFFSET;
+        double z1 = maxZ + SURFACE_OFFSET;
+        float red = status.red;
+        float green = status.green;
+        float blue = status.blue;
         double halfWidth = LINE_WIDTH * 0.5D;
 
-        for (double y : new double[] {box.minY, box.maxY}) {
-            for (double z : new double[] {box.minZ, box.maxZ}) {
+        for (int yi = 0; yi < 2; yi++) {
+            double y = yi == 0 ? y0 : y1;
+            for (int zi = 0; zi < 2; zi++) {
+                double z = zi == 0 ? z0 : z1;
                 addEdge(poseStack, vertices,
-                        box.minX - halfWidth, y - halfWidth, z - halfWidth,
-                        box.maxX + halfWidth, y + halfWidth, z + halfWidth,
+                        x0 - halfWidth, y - halfWidth, z - halfWidth,
+                        x1 + halfWidth, y + halfWidth, z + halfWidth,
                         red, green, blue);
             }
         }
-        for (double x : new double[] {box.minX, box.maxX}) {
-            for (double z : new double[] {box.minZ, box.maxZ}) {
+        for (int xi = 0; xi < 2; xi++) {
+            double x = xi == 0 ? x0 : x1;
+            for (int zi = 0; zi < 2; zi++) {
+                double z = zi == 0 ? z0 : z1;
                 addEdge(poseStack, vertices,
-                        x - halfWidth, box.minY - halfWidth, z - halfWidth,
-                        x + halfWidth, box.maxY + halfWidth, z + halfWidth,
+                        x - halfWidth, y0 - halfWidth, z - halfWidth,
+                        x + halfWidth, y1 + halfWidth, z + halfWidth,
                         red, green, blue);
             }
         }
-        for (double x : new double[] {box.minX, box.maxX}) {
-            for (double y : new double[] {box.minY, box.maxY}) {
+        for (int xi = 0; xi < 2; xi++) {
+            double x = xi == 0 ? x0 : x1;
+            for (int yi = 0; yi < 2; yi++) {
+                double y = yi == 0 ? y0 : y1;
                 addEdge(poseStack, vertices,
-                        x - halfWidth, y - halfWidth, box.minZ - halfWidth,
-                        x + halfWidth, y + halfWidth, box.maxZ + halfWidth,
+                        x - halfWidth, y - halfWidth, z0 - halfWidth,
+                        x + halfWidth, y + halfWidth, z1 + halfWidth,
                         red, green, blue);
             }
         }

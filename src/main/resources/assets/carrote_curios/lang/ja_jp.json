@@ -62,5 +62,19 @@
   "tooltip.carrote_curios.ultimate_usage": "右クリックで開きます。キャロッテを収納できます（アルティメットキャロッテは除く）。常に1列分の空きを残し、同じ能力は重複しません。",
   "fml.menu.mods.info.description.carrote_curios": "キャロッテアクセサリー：品質の異なるニンジンのアクセサリー。村のチェストで見つかります。Curios のアクセサリースロットとヘルメットによる能力コピーに対応。",
   "item.carrote_curios.expel_carrote": "退散のキャロッテ",
-  "tooltip.carrote_curios.expel_carrote": "攻撃した相手のポーション効果を、良し悪しを問わずすべて消し去ります。"
+  "tooltip.carrote_curios.expel_carrote": "攻撃した相手のポーション効果を、良し悪しを問わずすべて消し去ります。",
+  "item.carrote_curios.fire_protection_carrote": "耐火のキャロッテ",
+  "tooltip.carrote_curios.fire_protection_carrote": "すべての炎・溶岩ダメージを無効化し、体の炎を自動で消します。",
+  "item.carrote_curios.swift_carrote": "疾風のキャロッテ",
+  "tooltip.carrote_curios.swift_carrote": "移動速度 +35%、さらにフルブロックを自動で乗り越えられます。",
+  "item.carrote_curios.haste_carrote": "採掘のキャロッテ",
+  "tooltip.carrote_curios.haste_carrote": "採掘速度 +100%、攻撃速度 +20%。",
+  "item.carrote_curios.magnet_carrote": "磁力のキャロッテ",
+  "tooltip.carrote_curios.magnet_carrote": "8ブロック以内のアイテムと経験値オーブを自動で引き寄せます（スニーク中は停止）。",
+  "item.carrote_curios.reach_carrote": "延長のキャロッテ",
+  "tooltip.carrote_curios.reach_carrote": "ブロックの操作距離 +3、エンティティへの攻撃距離 +2。",
+  "item.carrote_curios.vampire_carrote": "吸血のキャロッテ",
+  "tooltip.carrote_curios.vampire_carrote": "与えたダメージの20%分の体力を回復します。",
+  "item.carrote_curios.purify_carrote": "浄化のキャロッテ",
+  "tooltip.carrote_curios.purify_carrote": "すべての有害なポーション効果を防ぎ、自動で解除します。"
 }

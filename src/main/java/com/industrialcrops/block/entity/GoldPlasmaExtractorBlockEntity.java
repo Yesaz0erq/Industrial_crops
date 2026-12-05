@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.machine.PoweredMachineSupport;
@@ -40,7 +41,7 @@ public final class GoldPlasmaExtractorBlockEntity extends BlockEntity implements
     private static final int RECEIVE_RATE = PoweredMachineSupport.GOLD_INPUT;
     private int progress;
     private int syncedFluidAmount;
-    private final TrackedEnergyStorage energy = new TrackedEnergyStorage();
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, RECEIVE_RATE, this::setChanged);
     private final ItemStackHandler inventory = new ItemStackHandler(1) {
         @Override public boolean isItemValid(int slot, ItemStack stack) { return stack.is(ModItems.PLASMA_BERRY.get()); }
         @Override protected void onContentsChanged(int slot) { setChanged(); }
@@ -130,11 +131,5 @@ public final class GoldPlasmaExtractorBlockEntity extends BlockEntity implements
     }
     @Override public void invalidateCaps() {
         super.invalidateCaps(); energyCapability.invalidate(); fluidCapability.invalidate();
-    }
-    private final class TrackedEnergyStorage extends EnergyStorage {
-        private TrackedEnergyStorage() { super(ENERGY_CAPACITY, RECEIVE_RATE, 0); }
-        private void setStored(int value) { energy = Math.max(0, Math.min(capacity, value)); }
-        private void consume(int value) { energy = Math.max(0, energy - value); }
-        @Override public int receiveEnergy(int amount, boolean simulate) { int accepted = super.receiveEnergy(amount, simulate); if (accepted > 0 && !simulate) setChanged(); return accepted; }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "conditions": [
+    { "type": "forge:mod_loaded", "modid": "frycooks_delight" }
+  ],
+  "type": "frycooks_delight:frying",
+  "ingredients": [
+    { "item": "industrialcrops:industrial_potato" }
+  ],
+  "result": [
+    { "item": "frycooks_delight:fried_potato" }
+  ]
+}

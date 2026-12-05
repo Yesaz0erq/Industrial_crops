@@ -44,16 +44,17 @@ public final class FluxOreGelItem extends Item {
    }
 
    public static Set<ResourceLocation> ingots(ItemStack stack) {
-      return FluxOreIndex.readIds(com.industrialcrops.compat.LegacyItemData.getOrEmpty(stack).copyTag());
+      return FluxOreIndex.readIds(stack.getTag());
    }
 
    public static String world(ItemStack stack) {
-      return com.industrialcrops.compat.LegacyItemData.getOrEmpty(stack).copyTag().getString(FluxOreIndex.TAG_WORLD);
+      var tag = stack.getTag();
+      return tag == null ? "" : tag.getString(FluxOreIndex.TAG_WORLD);
    }
 
    @Override
    public boolean isFoil(ItemStack stack) {
-      return !ingots(stack).isEmpty();
+      return FluxOreIndex.hasAnyId(stack.getTag());
    }
 
    @Override
@@ -61,7 +62,8 @@ public final class FluxOreGelItem extends Item {
       if (target.getType() != EntityType.SLIME || !(target instanceof Slime slime)) {
          return InteractionResult.PASS;
       }
-      if (ingots(stack).isEmpty()) {
+      Set<ResourceLocation> ids = ingots(stack);
+      if (ids.isEmpty()) {
          if (!player.level().isClientSide()) {
             player.displayClientMessage(Component.translatable("message.industrialcrops.flux_ore_gel.blank").withStyle(ChatFormatting.RED), true);
          }
@@ -72,7 +74,7 @@ public final class FluxOreGelItem extends Item {
          if (flux == null) return InteractionResult.FAIL;
          flux.moveTo(slime.getX(), slime.getY(), slime.getZ(), slime.getYRot(), 0.0F);
          flux.finalizeSpawn(server, server.getCurrentDifficultyAt(slime.blockPosition()), MobSpawnType.CONVERSION, null, null);
-         flux.learn(ingots(stack));
+         flux.learn(ids);
          if (slime.hasCustomName()) flux.setCustomName(slime.getCustomName());
          slime.discard();
          server.addFreshEntity(flux);

@@ -2,7 +2,10 @@ package com.industrialcrops.recipe;
 
 import com.industrialcrops.registry.ModItems;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -119,7 +122,30 @@ public final class ProcessorProgrammingRecipes {
                     ingredient(ModItems.AP_EXPANSION_COMPONENT_2.get(), 1))
     );
 
+    private static final Map<Item, List<ItemStack>> ACCEPTED_BY_ITEM = buildIngredientIndex();
+
     private ProcessorProgrammingRecipes() {
+    }
+
+    private static Map<Item, List<ItemStack>> buildIngredientIndex() {
+        Map<Item, List<ItemStack>> index = new IdentityHashMap<>();
+        for (ManipulatorRecipeDisplay recipe : RECIPES) {
+            for (ManipulatorIngredient ingredient : recipe.ingredients()) {
+                for (ItemStack accepted : ingredient.acceptedStacks()) {
+                    if (accepted.isEmpty()) continue;
+                    List<ItemStack> bucket = index.computeIfAbsent(accepted.getItem(), k -> new ArrayList<>(1));
+                    boolean exists = false;
+                    for (int i = 0, size = bucket.size(); i < size; i++) {
+                        if (ItemStack.isSameItemSameTags(bucket.get(i), accepted)) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) bucket.add(accepted);
+                }
+            }
+        }
+        return index;
     }
 
     public static List<ManipulatorRecipeDisplay> all() {
@@ -127,9 +153,13 @@ public final class ProcessorProgrammingRecipes {
     }
 
     public static boolean isIngredient(ItemStack stack) {
-        return RECIPES.stream().flatMap(recipe -> recipe.ingredients().stream())
-                .flatMap(ingredient -> ingredient.acceptedStacks().stream())
-                .anyMatch(accepted -> ItemStack.isSameItemSameTags(stack, accepted));
+        if (stack.isEmpty()) return false;
+        List<ItemStack> accepted = ACCEPTED_BY_ITEM.get(stack.getItem());
+        if (accepted == null) return false;
+        for (int i = 0, size = accepted.size(); i < size; i++) {
+            if (ItemStack.isSameItemSameTags(stack, accepted.get(i))) return true;
+        }
+        return false;
     }
 
     private static ManipulatorIngredient ingredient(net.minecraft.world.level.ItemLike item, int count) {

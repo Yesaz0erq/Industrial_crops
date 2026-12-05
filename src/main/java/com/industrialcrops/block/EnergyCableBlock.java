@@ -44,7 +44,7 @@ public final class EnergyCableBlock extends BaseEntityBlock {
     }
     @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
             BlockEntityType<T> type) {
-        return type == ModBlockEntities.ENERGY_CABLE.get()
+        return !level.isClientSide() && type == ModBlockEntities.ENERGY_CABLE.get()
                 ? (l, p, s, be) -> EnergyCableBlockEntity.tick(l, p, s, (EnergyCableBlockEntity) be) : null;
     }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
@@ -55,8 +55,12 @@ public final class EnergyCableBlock extends BaseEntityBlock {
         return state.setValue(property(direction), canConnect(level, neighborPos, direction.getOpposite()));
     }
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        int index = 0;
-        for (Direction direction : Direction.values()) if (state.getValue(property(direction))) index |= 1 << direction.ordinal();
+        int index = (state.getValue(DOWN) ? 1 << Direction.DOWN.ordinal() : 0)
+                | (state.getValue(UP) ? 1 << Direction.UP.ordinal() : 0)
+                | (state.getValue(NORTH) ? 1 << Direction.NORTH.ordinal() : 0)
+                | (state.getValue(SOUTH) ? 1 << Direction.SOUTH.ordinal() : 0)
+                | (state.getValue(WEST) ? 1 << Direction.WEST.ordinal() : 0)
+                | (state.getValue(EAST) ? 1 << Direction.EAST.ordinal() : 0);
         return SHAPES[index];
     }
     @Override public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {

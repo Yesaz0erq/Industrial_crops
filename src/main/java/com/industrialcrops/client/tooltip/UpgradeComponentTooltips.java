@@ -18,6 +18,11 @@ import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 /** Components: hold Ctrl to see compatible devices, or whether an item is crafting-only. */
 @EventBusSubscriber(modid = "industrialcrops", value = Dist.CLIENT)
 public final class UpgradeComponentTooltips {
+   private static final Component HOLD_CTRL = Component.translatable("tooltip.industrialcrops.upgrade.hold_ctrl")
+      .withStyle(ChatFormatting.DARK_GRAY);
+   private static final Component NO_DEVICES = Component.translatable("tooltip.industrialcrops.upgrade.no_devices")
+      .withStyle(ChatFormatting.DARK_GRAY);
+
    private UpgradeComponentTooltips() {
    }
 
@@ -27,17 +32,16 @@ public final class UpgradeComponentTooltips {
       if (!UpgradeCompatibility.hasComponentInfo(stack.getItem())) {
          return;
       }
-      List<ItemStack> machines = UpgradeCompatibility.compatibleMachines(stack.getItem());
       if (Screen.hasControlDown()) {
+         List<ItemStack> machines = UpgradeCompatibility.compatibleMachines(stack.getItem());
          if (machines.isEmpty()) {
-            event.getToolTip().add(Component.translatable("tooltip.industrialcrops.upgrade.no_devices")
-               .withStyle(ChatFormatting.DARK_GRAY));
+            event.getToolTip().add(NO_DEVICES);
          } else {
             event.getToolTip().add(Component.translatable("tooltip.industrialcrops.upgrade.compatible", machines.size())
                .withStyle(ChatFormatting.AQUA));
          }
       } else {
-         event.getToolTip().add(Component.translatable("tooltip.industrialcrops.upgrade.hold_ctrl").withStyle(ChatFormatting.DARK_GRAY));
+         event.getToolTip().add(HOLD_CTRL);
       }
    }
 

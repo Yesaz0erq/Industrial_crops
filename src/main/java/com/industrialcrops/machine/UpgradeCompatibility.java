@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -54,6 +55,10 @@ public final class UpgradeCompatibility {
       MACHINES.put("guidance_component", new String[0]);
    }
 
+   private static final List<String> COMPONENT_PATHS = List.copyOf(MACHINES.keySet());
+   private static final Map<Item, Boolean> HAS_INFO_CACHE = new ConcurrentHashMap<>();
+   private static final Map<Item, List<ItemStack>> COMPATIBLE_CACHE = new ConcurrentHashMap<>();
+
    private UpgradeCompatibility() {
    }
 
@@ -66,12 +71,17 @@ public final class UpgradeCompatibility {
    }
 
    public static List<String> componentPaths() {
-      return List.copyOf(MACHINES.keySet());
+      return COMPONENT_PATHS;
    }
 
    public static boolean hasComponentInfo(Item item) {
-      ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-      return "industrialcrops".equals(id.getNamespace()) && MACHINES.containsKey(id.getPath());
+      if (item == Items.AIR) {
+         return false;
+      }
+      return HAS_INFO_CACHE.computeIfAbsent(item, key -> {
+         ResourceLocation id = BuiltInRegistries.ITEM.getKey(key);
+         return "industrialcrops".equals(id.getNamespace()) && MACHINES.containsKey(id.getPath());
+      });
    }
 
    public static ItemStack componentStack(String path) {
@@ -80,18 +90,23 @@ public final class UpgradeCompatibility {
    }
 
    public static List<ItemStack> compatibleMachines(Item upgrade) {
-      ResourceLocation id = BuiltInRegistries.ITEM.getKey(upgrade);
-      String[] machines = "industrialcrops".equals(id.getNamespace()) ? MACHINES.get(id.getPath()) : null;
-      if (machines == null) {
+      if (upgrade == Items.AIR) {
          return List.of();
       }
-      List<ItemStack> stacks = new ArrayList<>(machines.length);
-      for (String machine : machines) {
-         Item item = BuiltInRegistries.ITEM.get(new ResourceLocation("industrialcrops", machine));
-         if (item != Items.AIR) {
-            stacks.add(new ItemStack(item));
+      return COMPATIBLE_CACHE.computeIfAbsent(upgrade, key -> {
+         ResourceLocation id = BuiltInRegistries.ITEM.getKey(key);
+         String[] machines = "industrialcrops".equals(id.getNamespace()) ? MACHINES.get(id.getPath()) : null;
+         if (machines == null || machines.length == 0) {
+            return List.of();
          }
-      }
-      return stacks;
+         List<ItemStack> stacks = new ArrayList<>(machines.length);
+         for (String machine : machines) {
+            Item item = BuiltInRegistries.ITEM.get(new ResourceLocation("industrialcrops", machine));
+            if (item != Items.AIR) {
+               stacks.add(new ItemStack(item));
+            }
+         }
+         return List.copyOf(stacks);
+      });
    }
 }

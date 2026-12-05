@@ -2,10 +2,13 @@ package com.industrialcrops.curios;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.function.Function;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /** Complete item state is stored independently of the visible menu page. */
@@ -19,12 +22,66 @@ public final class UltimateCarroteStorage {
                 && !stack.is(CarroteCuriosItems.ULTIMATE.get());
     }
 
+    public static boolean containsItem(ItemStack bag, Item accessory) {
+        if (!bag.is(CarroteCuriosItems.ULTIMATE.get()) || accessory == CarroteCuriosItems.ULTIMATE.get()) return false;
+        CompoundTag data = bag.getTag();
+        if (data == null || !data.contains(CONTENTS, Tag.TAG_LIST)) return false;
+        ListTag list = data.getList(CONTENTS, Tag.TAG_COMPOUND);
+        if (list.isEmpty()) return false;
+        String expectedId = BuiltInRegistries.ITEM.getKey(accessory).toString();
+        int limit = Math.min(MAX_SLOTS, list.size());
+        for (int i = 0; i < limit; i++) {
+            CompoundTag entry = list.getCompound(i);
+            if (entry.getInt("Count") > 0 && expectedId.equals(entry.getString("id"))) return true;
+        }
+        return false;
+    }
+
+    public static boolean containsSpent(ItemStack bag, Item accessory) {
+        if (!bag.is(CarroteCuriosItems.ULTIMATE.get())) return false;
+        CompoundTag data = bag.getTag();
+        if (data == null || !data.contains(CONTENTS, Tag.TAG_LIST)) return false;
+        ListTag list = data.getList(CONTENTS, Tag.TAG_COMPOUND);
+        if (list.isEmpty()) return false;
+        String expectedId = BuiltInRegistries.ITEM.getKey(accessory).toString();
+        int limit = Math.min(MAX_SLOTS, list.size());
+        for (int i = 0; i < limit; i++) {
+            CompoundTag entry = list.getCompound(i);
+            if (entry.getInt("Count") > 0 && expectedId.equals(entry.getString("id"))
+                    && entry.contains("tag", Tag.TAG_COMPOUND)
+                    && entry.getCompound("tag").getBoolean(CarroteCuriosEffects.SPENT)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static ItemStack findFirst(ItemStack bag, RegistryAccess registries, Function<ItemStack, ItemStack> selector) {
+        if (!bag.is(CarroteCuriosItems.ULTIMATE.get())) return ItemStack.EMPTY;
+        CompoundTag data = bag.getTag();
+        if (data == null || !data.contains(CONTENTS, Tag.TAG_LIST)) return ItemStack.EMPTY;
+        ListTag list = data.getList(CONTENTS, Tag.TAG_COMPOUND);
+        int limit = Math.min(MAX_SLOTS, list.size());
+        for (int i = 0; i < limit; i++) {
+            CompoundTag entry = list.getCompound(i);
+            if (entry.getInt("Count") <= 0) continue;
+            ItemStack parsed = ItemStack.of(entry);
+            if (!accepts(parsed)) continue;
+            ItemStack chosen = selector.apply(parsed);
+            if (!chosen.isEmpty()) return chosen;
+        }
+        return ItemStack.EMPTY;
+    }
+
     public static List<ItemStack> contents(ItemStack bag, RegistryAccess registries) {
         if (!bag.is(CarroteCuriosItems.ULTIMATE.get())) return List.of();
-        var data = bag.getOrCreateTag();
-        var result = new ArrayList<ItemStack>();
+        CompoundTag data = bag.getTag();
+        if (data == null || !data.contains(CONTENTS, Tag.TAG_LIST)) return List.of();
         var list = data.getList(CONTENTS, Tag.TAG_COMPOUND);
-        for (int i = 0; i < Math.min(MAX_SLOTS, list.size()); i++) {
+        if (list.isEmpty()) return List.of();
+        int limit = Math.min(MAX_SLOTS, list.size());
+        var result = new ArrayList<ItemStack>(limit);
+        for (int i = 0; i < limit; i++) {
             result.add(ItemStack.of(list.getCompound(i)));
         }
         return result;
@@ -48,8 +105,16 @@ public final class UltimateCarroteStorage {
         save(bag, items, registries);
     }
 
+    public static Tag rawContentsTag(ItemStack bag) {
+        CompoundTag data = bag.getTag();
+        return data == null ? null : data.get(CONTENTS);
+    }
+
     public static int rows(List<ItemStack> contents) {
-        long count = contents.stream().filter(s -> !s.isEmpty()).count();
-        return Math.min(6, Math.max(2, (int) (Math.min(MAX_SLOTS, count) / 9) + 2));
+        int count = 0;
+        for (int i = 0, n = contents.size(); i < n; i++) {
+            if (!contents.get(i).isEmpty()) count++;
+        }
+        return Math.min(6, Math.max(2, (Math.min(MAX_SLOTS, count) / 9) + 2));
     }
 }

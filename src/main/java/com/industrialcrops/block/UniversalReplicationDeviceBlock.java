@@ -117,18 +117,36 @@ public final class UniversalReplicationDeviceBlock extends BaseEntityBlock {
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
             BlockEntityType<T> type) {
-        return (tickerLevel, pos, ignoredShellState, entity) ->
-                UniversalReplicaData.getMirroredState(tickerLevel, entity).ifPresent(mirrored -> {
+        if (type == com.industrialcrops.registry.CarroteBlockEntities.UNIVERSAL_REPLICATION_DEVICE.get()) {
+            return null;
+        }
+        return new BlockEntityTicker<>() {
+            private @Nullable BlockState cachedMirrored;
+            private @Nullable BlockEntityTicker<T> cachedTargetTicker;
+
+            @Override
+            public void tick(Level tickerLevel, BlockPos pos, BlockState ignoredShellState, T entity) {
+                BlockState mirrored = UniversalReplicaData.getMirroredStateOrNull(tickerLevel, entity);
+                if (mirrored == null) {
+                    return;
+                }
+                if (mirrored != cachedMirrored) {
+                    cachedMirrored = mirrored;
                     if (mirrored.is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {
-                        return;
+                        cachedTargetTicker = null;
+                    } else {
+                        @SuppressWarnings("unchecked")
+                        BlockEntityTicker<T> resolved = mirrored.getTicker(tickerLevel, type);
+                        cachedTargetTicker = resolved;
                     }
-                    @SuppressWarnings("unchecked")
-                    BlockEntityTicker<T> targetTicker = mirrored.getTicker(tickerLevel, type);
-                    if (targetTicker != null) {
-                        UniversalReplicaData.run(tickerLevel, pos, entity, mirrored,
-                                () -> targetTicker.tick(tickerLevel, pos, mirrored, entity));
-                    }
-                });
+                }
+                BlockEntityTicker<T> targetTicker = cachedTargetTicker;
+                if (targetTicker != null) {
+                    UniversalReplicaData.run(tickerLevel, pos, entity, mirrored,
+                            () -> targetTicker.tick(tickerLevel, pos, mirrored, entity));
+                }
+            }
+        };
     }
 
     @Override

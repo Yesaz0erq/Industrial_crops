@@ -19,12 +19,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class AbstractContainerMenuReplicaMixin {
     @Inject(
             method = "stillValid(Lnet/minecraft/world/inventory/ContainerLevelAccess;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/block/Block;)Z",
-            at = @At("HEAD"),
+            at = @At("RETURN"),
             cancellable = true
     )
     private static void industrialcrops$validateReplicaBlock(
             ContainerLevelAccess access, Player player, Block expectedBlock,
             CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValueZ()) {
+            return;
+        }
         boolean replicaMatches = access.evaluate((level, pos) -> {
             if (!level.getBlockState(pos).is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())
                     || player.distanceToSqr(
@@ -34,9 +37,11 @@ public abstract class AbstractContainerMenuReplicaMixin {
                 return false;
             }
             BlockEntity entity = level.getBlockEntity(pos);
-            return entity != null && UniversalReplicaData.getMirroredState(level, entity)
-                    .map(state -> state.is(expectedBlock))
-                    .orElse(false);
+            if (entity == null) {
+                return false;
+            }
+            var state = UniversalReplicaData.getMirroredStateOrNull(level, entity);
+            return state != null && state.is(expectedBlock);
         }, false);
         if (replicaMatches) {
             cir.setReturnValue(true);

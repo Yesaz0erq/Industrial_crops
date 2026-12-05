@@ -4,6 +4,7 @@ import com.industrialcrops.client.gui.AdvancedIndustrialStorageScreen;
 import com.industrialcrops.client.gui.BasicControlDeviceScreen;
 import com.industrialcrops.client.gui.BasicManipulatorScreen;
 import com.industrialcrops.client.gui.CropCompressorScreen;
+import com.industrialcrops.client.gui.IronMixerScreen;
 import com.industrialcrops.client.gui.CropAnalysisDeviceScreen;
 import com.industrialcrops.client.gui.GourdModificationDeviceScreen;
 import com.industrialcrops.client.gui.ReinforcedControlDeviceScreen;
@@ -62,6 +63,7 @@ public final class IndustrialCropsClient {
             MenuScreens.register(ModMenus.CRYSTAL_STEEL_WORKBENCH.get(), com.industrialcrops.client.gui.CrystalSteelWorkbenchScreen::new);
             MenuScreens.register(ModMenus.ROOT_ORE_EXTRACTOR.get(), RootOreExtractorScreen::new);
             MenuScreens.register(ModMenus.CROP_COMPRESSOR.get(), CropCompressorScreen::new);
+            MenuScreens.register(ModMenus.IRON_MIXER.get(), IronMixerScreen::new);
             MenuScreens.register(ModMenus.CROP_ANALYSIS_DEVICE.get(), CropAnalysisDeviceScreen::new);
             MenuScreens.register(ModMenus.MELON_MODIFICATION_DEVICE.get(), GourdModificationDeviceScreen::new);
             MenuScreens.register(ModMenus.BASIC_CONTROL_DEVICE.get(), BasicControlDeviceScreen::new);

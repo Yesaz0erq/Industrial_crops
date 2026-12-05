@@ -1,0 +1,36 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "industrialcrops:block/iron_device_side",
+    "bottom": "industrialcrops:block/iron_device_bottom",
+    "top": "industrialcrops:block/iron_device_top",
+    "side": "industrialcrops:block/iron_device_side",
+    "mixer": "industrialcrops:block/mixer_front",
+    "indicator": "minecraft:block/deepslate"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 16, 16],
+      "faces": {
+        "down": { "texture": "#bottom", "cullface": "down" },
+        "up": { "texture": "#top", "cullface": "up" },
+        "north": { "texture": "#side", "cullface": "north" },
+        "south": { "texture": "#side", "cullface": "south" },
+        "west": { "texture": "#side", "cullface": "west" },
+        "east": { "texture": "#side", "cullface": "east" }
+      }
+    },
+    {
+      "from": [3, 2, -0.03125], "to": [13, 13, 0],
+      "faces": {
+        "north": { "uv": [3, 3, 13, 14], "texture": "#mixer", "cullface": "north" }
+      }
+    },
+    {
+      "from": [7, 2, -0.0625], "to": [9, 3, 0],
+      "faces": {
+        "north": { "uv": [3, 3, 5, 4], "texture": "#indicator", "cullface": "north" }
+      }
+    }
+  ]
+}

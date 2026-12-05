@@ -49,6 +49,7 @@ public final class SuperCropCultivatorBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.SUPER_CROP_CULTIVATOR.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         SuperCropCultivatorBlockEntity.tick(tickerLevel, tickerPos, tickerState, (SuperCropCultivatorBlockEntity) blockEntity)

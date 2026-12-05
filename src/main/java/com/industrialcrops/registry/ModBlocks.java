@@ -121,6 +121,9 @@ public final class ModBlocks {
    public static final RegistryObject<Block> MIXER = BLOCKS.register(
       "mixer", () -> new MixerBlock(machineProperties().mapColor(MapColor.COLOR_ORANGE).sound(SoundType.COPPER))
    );
+   public static final RegistryObject<Block> IRON_MIXER = BLOCKS.register(
+      "iron_mixer", () -> new MixerBlock(machineProperties())
+   );
    public static final RegistryObject<Block> FERTILE_FARMLAND = BLOCKS.register(
       "fertile_soil", () -> new FertileFarmlandBlock(Properties.copy(net.minecraft.world.level.block.Blocks.FARMLAND).mapColor(MapColor.DIRT))
    );
@@ -255,19 +258,19 @@ public final class ModBlocks {
       "industrial_pumpkin_crop", () -> new IndustrialGourdCropBlock(cropProperties(), ModItems.BAGGED_INDUSTRIAL_PUMPKIN_SEEDS, INDUSTRIAL_PUMPKIN_BLOCK)
    );
    public static final RegistryObject<Block> PRISM_POD_CROP = BLOCKS.register(
-      "prism_pod_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_PRISM_POD_SEEDS, ModItems.PRISM_POD, 2, 2)
+      "prism_pod_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_PRISM_POD_SEEDS, ModItems.PRISM_POD, 2, 2, ModItems.PRISM_POD_SEEDS)
    );
    public static final RegistryObject<Block> EMBERCOIL_CROP = BLOCKS.register(
-      "embercoil_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_EMBERCOIL_SEEDS, ModItems.EMBERCOIL, 2, 3)
+      "embercoil_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_EMBERCOIL_SEEDS, ModItems.EMBERCOIL, 2, 3, ModItems.EMBERCOIL_SEEDS)
    );
    public static final RegistryObject<Block> STARBLOOM_CROP = BLOCKS.register(
-      "starbloom_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_STARBLOOM_SEEDS, ModItems.STARBLOOM, 1, 2)
+      "starbloom_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_STARBLOOM_SEEDS, ModItems.STARBLOOM, 1, 2, ModItems.STARBLOOM_SEEDS)
    );
    public static final RegistryObject<Block> NEONBULB_CROP = BLOCKS.register(
-      "neonbulb_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_NEONBULB_SEEDS, ModItems.NEONBULB, 2, 3)
+      "neonbulb_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_NEONBULB_SEEDS, ModItems.NEONBULB, 2, 3, ModItems.NEONBULB_SEEDS)
    );
    public static final RegistryObject<Block> FLUXSTALK_CROP = BLOCKS.register(
-      "fluxstalk_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_FLUXSTALK_SEEDS, ModItems.FLUXSTALK, 1, 2)
+      "fluxstalk_crop", () -> new IndustrialCropBlock(cropProperties(), ModItems.BAGGED_FLUXSTALK_SEEDS, ModItems.FLUXSTALK, 1, 2, ModItems.FLUXSTALK_SEEDS)
    );
    public static final RegistryObject<Block> ENERGY_BUSH = BLOCKS.register(
       "energy_bush",

@@ -11,6 +11,11 @@ import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.minecraftforge.fluids.FluidStack;
 
 public final class GoldPlasmaExtractorScreen extends IndustrialContainerScreen<GoldPlasmaExtractorMenu> {
+    private FluidStack cachedFluid = FluidStack.EMPTY;
+    private int cachedFluidAmount = -1;
+    private int cachedFluidColor;
+    private boolean fluidColorReady;
+
     public GoldPlasmaExtractorScreen(GoldPlasmaExtractorMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 176;
@@ -51,10 +56,19 @@ public final class GoldPlasmaExtractorScreen extends IndustrialContainerScreen<G
     }
 
     private FluidStack fluidStack() {
-        return new FluidStack(ModFluids.CONCENTRATED_PLASMA_JUICE.get(), Math.max(1, menu.fluidAmount()));
+        int amount = Math.max(1, menu.fluidAmount());
+        if (cachedFluid.isEmpty() || cachedFluidAmount != amount) {
+            cachedFluidAmount = amount;
+            cachedFluid = new FluidStack(ModFluids.CONCENTRATED_PLASMA_JUICE.get(), amount);
+        }
+        return cachedFluid;
     }
 
     private int fluidColor() {
-        return IClientFluidTypeExtensions.of(ModFluids.CONCENTRATED_PLASMA_JUICE.get()).getTintColor(fluidStack());
+        if (!fluidColorReady) {
+            cachedFluidColor = IClientFluidTypeExtensions.of(ModFluids.CONCENTRATED_PLASMA_JUICE.get()).getTintColor(fluidStack());
+            fluidColorReady = true;
+        }
+        return cachedFluidColor;
     }
 }

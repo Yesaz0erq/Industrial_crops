@@ -181,7 +181,8 @@ public final class RemoteAccessDeviceItem extends Item {
 
     public static @Nullable Binding readBinding(ItemStack stack) {
         if (!(stack.getItem() instanceof RemoteAccessDeviceItem)) return null;
-        var tag = com.industrialcrops.util.ItemStackNbt.copyTag(stack);
+        var tag = stack.getTag();
+        if (tag == null) return null;
         String dimension = tag.getString(DIMENSION_TAG);
         String kind = tag.getString(KIND_TAG);
         if (dimension.isEmpty() || !tag.contains(POS_TAG, Tag.TAG_LONG) ||

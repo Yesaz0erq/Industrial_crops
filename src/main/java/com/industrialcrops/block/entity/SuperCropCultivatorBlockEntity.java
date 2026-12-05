@@ -53,6 +53,15 @@ public final class SuperCropCultivatorBlockEntity extends BlockEntity implements
     private int status;
     /** Counts finished harvests so the screen can play its harvest flash. */
     private int harvests;
+    private @Nullable SuperCultivationRecipes.Recipe cachedRecipe;
+    private ItemStack cachedResult = ItemStack.EMPTY;
+    private java.util.List<ItemStack> cachedRemainders = java.util.List.of();
+    private boolean cachedSuperQuality;
+    private boolean inputsDirty = true;
+    private ItemStack cachedCropRef;
+    private ItemStack cachedMatARef;
+    private ItemStack cachedMatBRef;
+    private ItemStack cachedMatCRef;
 
     private final ItemStackHandler inventory = new ItemStackHandler(SLOT_COUNT) {
         @Override
@@ -66,6 +75,7 @@ public final class SuperCropCultivatorBlockEntity extends BlockEntity implements
 
         @Override
         protected void onContentsChanged(int slot) {
+            if (slot <= MATERIAL_C_SLOT) inputsDirty = true;
             setChanged();
         }
     };
@@ -129,7 +139,30 @@ public final class SuperCropCultivatorBlockEntity extends BlockEntity implements
 
     private void serverTick(ServerLevel level, BlockPos pos, BlockState state) {
         ItemStack crop = inventory.getStackInSlot(CROP_SLOT);
-        SuperCultivationRecipes.Recipe recipe = SuperCultivationRecipes.find(crop, materialStacks());
+        if (crop.isEmpty()) {
+            if (progress != 0 || status != STATUS_IDLE) {
+                progress = 0;
+                status = STATUS_IDLE;
+                setChanged();
+            }
+            setActive(level, pos, state, false);
+            return;
+        }
+        ItemStack matA = inventory.getStackInSlot(MATERIAL_A_SLOT);
+        ItemStack matB = inventory.getStackInSlot(MATERIAL_B_SLOT);
+        ItemStack matC = inventory.getStackInSlot(MATERIAL_C_SLOT);
+        if (inputsDirty || crop != cachedCropRef || matA != cachedMatARef || matB != cachedMatBRef || matC != cachedMatCRef) {
+            cachedCropRef = crop;
+            cachedMatARef = matA;
+            cachedMatBRef = matB;
+            cachedMatCRef = matC;
+            cachedSuperQuality = SuperCultivationRecipes.isSuperQuality(crop);
+            cachedRecipe = cachedSuperQuality ? SuperCultivationRecipes.find(crop, java.util.List.of(matA, matB, matC)) : null;
+            cachedResult = cachedRecipe != null ? cachedRecipe.resultStack() : ItemStack.EMPTY;
+            cachedRemainders = cachedRecipe != null ? cachedRecipe.remainders() : java.util.List.of();
+            inputsDirty = false;
+        }
+        SuperCultivationRecipes.Recipe recipe = cachedRecipe;
         int newStatus = statusFor(crop, recipe);
 
         if (newStatus != STATUS_GROWING) {
@@ -158,16 +191,16 @@ public final class SuperCropCultivatorBlockEntity extends BlockEntity implements
 
     private int statusFor(ItemStack crop, @Nullable SuperCultivationRecipes.Recipe recipe) {
         if (crop.isEmpty()) return STATUS_IDLE;
-        if (!SuperCultivationRecipes.isSuperQuality(crop)) return STATUS_NOT_SUPER;
+        if (!cachedSuperQuality) return STATUS_NOT_SUPER;
         if (recipe == null) return STATUS_MISSING_MATERIALS;
         ItemStack output = inventory.getStackInSlot(OUTPUT_SLOT);
-        ItemStack result = recipe.resultStack();
+        ItemStack result = cachedResult;
         boolean fits = output.isEmpty()
                 || ItemStack.isSameItemSameTags(output, result) && output.getCount() < output.getMaxStackSize();
         if (fits) {
             int needed = 0;
             ItemStack byproduct = inventory.getStackInSlot(BYPRODUCT_SLOT);
-            for (ItemStack remainder : recipe.remainders()) {
+            for (ItemStack remainder : cachedRemainders) {
                 if (!byproduct.isEmpty() && !ItemStack.isSameItemSameTags(byproduct, remainder)) {
                     fits = false;
                 }
@@ -279,6 +312,7 @@ public final class SuperCropCultivatorBlockEntity extends BlockEntity implements
         progress = Math.max(0, tag.getInt("Progress"));
         maxProgress = tag.contains("MaxProgress") ? Math.max(1, tag.getInt("MaxProgress")) : SuperCultivationRecipes.DEFAULT_DURATION;
         harvests = tag.getInt("Harvests");
+        inputsDirty = true;
     }
 
     @Override

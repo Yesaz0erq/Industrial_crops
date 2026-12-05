@@ -62,7 +62,7 @@ public final class IndustrialCropsJeiPlugin implements IModPlugin {
         registration.addRecipes(CrystalWorkbenchRecipeCategory.TYPE, com.industrialcrops.recipe.CrystalWorkbenchRecipes.all());
         registration.addRecipes(RootOreExtractorRecipeCategory.TYPE, RootOreExtractorRecipes.all());
         registration.addRecipes(ManipulatorRecipeCategory.TYPE, ManipulatorRecipes.forAdvanced(false));
-        registration.addRecipes(ManipulatorRecipeCategory.ADVANCED_TYPE, ManipulatorRecipes.forAdvanced(true).stream().filter(r -> !ManipulatorRecipes.forAdvanced(false).contains(r)).toList());
+        registration.addRecipes(ManipulatorRecipeCategory.ADVANCED_TYPE, ManipulatorRecipes.advancedOnly());
         registration.addRecipes(CropCompressorRecipeCategory.TYPE, CropCompressorRecipes.all());
         registration.addRecipes(GourdModificationRecipeCategory.TYPE, GourdModificationRecipes.all());
         registration.addRecipes(SuperCultivationRecipeCategory.TYPE, com.industrialcrops.recipe.SuperCultivationRecipes.all());
@@ -169,6 +169,7 @@ public final class IndustrialCropsJeiPlugin implements IModPlugin {
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.SUPER_CROP_CULTIVATOR.get().asItem()), SuperCultivationRecipeCategory.TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.INTEGRATED_SMELTING_FURNACE.get().asItem()), RecipeTypes.SMELTING);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.MIXER.get().asItem()), MixerRecipeCategory.TYPE);
+        registration.addRecipeCatalyst(new ItemStack(ModItems.IRON_MIXER.get()), MixerRecipeCategory.TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.PROCESSOR_PROGRAMMER.get().asItem()), ProcessorProgrammingRecipeCategory.TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.BIO_ENERGY_GENERATOR.get().asItem()), BioEnergyRecipeCategory.TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.BIO_ENERGY_REACTOR.get().asItem()), BioEnergyRecipeCategory.TYPE);

@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.basic_pipe.PipeTransferUtil;
@@ -9,7 +10,9 @@ import com.industrialcrops.machine.SpeedUpgradeHelper;
 import com.industrialcrops.machine.MachineInventoryHelper;
 import com.industrialcrops.machine.BulkStorageItemHandler;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -78,7 +81,8 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
     public static final int REACTOR_SLOT_LIMIT = 999;
     /** Residue an incinerator destroys per tick of burning fuel. */
     public static final int INCINERATOR_RATE = 10;
-    private static final int ALL_SIDES = (1 << Direction.values().length) - 1;
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private static final int ALL_SIDES = (1 << DIRECTIONS.length) - 1;
     private static final int MAX_NETWORK_NODES = 512;
     public static final int GENERATOR_UPGRADE_START = 1;
     public static final int UPGRADE_SLOT_COUNT = 4;
@@ -86,7 +90,7 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
 
     private final Kind kind;
     private final boolean reactor;
-    private final TrackedEnergyStorage energy;
+    private final MachineEnergyStorage energy;
     private final ItemStackHandler inventory;
     private final int[] laneLeft;
     private final int[] laneTotal;
@@ -97,7 +101,10 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
     private int burnTimeTotal;
     private int energyOutputSides = ALL_SIDES;
     private int energyInputSides;
-    private final IEnergyStorage[] sidedEnergy = new IEnergyStorage[Direction.values().length];
+    private final IEnergyStorage[] sidedEnergy = new IEnergyStorage[DIRECTIONS.length];
+    private long generatorLookupTick = Long.MIN_VALUE;
+    private @Nullable BlockPos cachedGeneratorPos;
+    private @Nullable BlockPos[] cachedGeneratorPath;
     private final ContainerData data = new ContainerData() {
         @Override public int get(int index) {
             if (index >= 16) {
@@ -150,7 +157,7 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
         int rate = kind == Kind.BATTERY ? BATTERY_TRANSFER : reactor ? REACTOR_TRANSFER : GENERATOR_TRANSFER;
         int receive = kind == Kind.BATTERY ? rate : 0;
         int extract = kind == Kind.INCINERATOR ? 0 : rate;
-        energy = new TrackedEnergyStorage(capacity, receive, extract);
+        energy = new MachineEnergyStorage(capacity, receive, extract, this::setChanged);
         for (Direction direction : Direction.values()) {
             sidedEnergy[direction.ordinal()] = new DirectionalEnergyStorage(direction);
         }
@@ -257,6 +264,7 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
     }
 
     private boolean tickIncinerator() {
+        if (burnTime <= 0 && inventory.getStackInSlot(0).isEmpty()) return false;
         BioEnergyMachineBlockEntity generator = findGeneratorWithResidue();
         if (generator == null) return false;
         if (burnTime <= 0 && !consumeFuel()) return false;
@@ -283,7 +291,7 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
 
     private void pushEnergyToNeighbors() {
         if (level == null || energy.getEnergyStored() <= 0) return;
-        for (Direction direction : Direction.values()) {
+        for (Direction direction : DIRECTIONS) {
             if (!isEnergyOutputEnabled(direction)) continue;
             IEnergyStorage target = com.industrialcrops.util.ForgeCapabilityUtil.find(level, net.minecraftforge.common.capabilities.ForgeCapabilities.ENERGY,
                     worldPosition.relative(direction), direction.getOpposite());
@@ -297,22 +305,77 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
 
     private @Nullable BioEnergyMachineBlockEntity findGeneratorWithResidue() {
         if (level == null) return null;
+        long gameTime = level.getGameTime();
+        if (generatorLookupTick == gameTime) {
+            if (cachedGeneratorPos == null) return null;
+            if (level.hasChunkAt(cachedGeneratorPos)
+                    && level.getBlockEntity(cachedGeneratorPos) instanceof BioEnergyMachineBlockEntity machine
+                    && machine.kind == Kind.GENERATOR && machine.residue > 0) {
+                return machine;
+            }
+        }
+        generatorLookupTick = gameTime;
+        BioEnergyMachineBlockEntity validated = validateCachedGeneratorPath();
+        if (validated != null) {
+            cachedGeneratorPos = validated.getBlockPos();
+            return validated;
+        }
+        cachedGeneratorPos = null;
+        cachedGeneratorPath = null;
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> visited = new HashSet<>();
+        Map<BlockPos, BlockPos> parent = new HashMap<>();
         queue.add(worldPosition);
         visited.add(worldPosition);
         while (!queue.isEmpty() && visited.size() <= MAX_NETWORK_NODES) {
             BlockPos current = queue.removeFirst();
-            for (Direction direction : Direction.values()) {
+            for (Direction direction : DIRECTIONS) {
                 BlockPos next = current.relative(direction);
-                if (!visited.add(next)) continue;
-                BlockEntity entity = level.getBlockEntity(next);
-                if (entity instanceof BioEnergyMachineBlockEntity machine
-                        && machine.kind == Kind.GENERATOR && machine.residue > 0) return machine;
-                if (PipeTransferUtil.isPipe(level.getBlockState(next))) queue.addLast(next);
+                if (!level.hasChunkAt(next) || !visited.add(next)) continue;
+                BlockState nextState = level.getBlockState(next);
+                if (PipeTransferUtil.isPipe(nextState)) {
+                    parent.put(next, current);
+                    queue.addLast(next);
+                } else if (nextState.hasBlockEntity()
+                        && level.getBlockEntity(next) instanceof BioEnergyMachineBlockEntity machine
+                        && machine.kind == Kind.GENERATOR && machine.residue > 0) {
+                    cachedGeneratorPos = next.immutable();
+                    cachedGeneratorPath = buildGeneratorPath(parent, current, cachedGeneratorPos);
+                    return machine;
+                }
             }
         }
         return null;
+    }
+
+    private @Nullable BioEnergyMachineBlockEntity validateCachedGeneratorPath() {
+        BlockPos[] path = cachedGeneratorPath;
+        if (level == null || path == null || path.length == 0) return null;
+        int last = path.length - 1;
+        for (int i = 0; i < last; i++) {
+            BlockPos pipePos = path[i];
+            if (!level.hasChunkAt(pipePos) || !PipeTransferUtil.isPipe(level.getBlockState(pipePos))) return null;
+        }
+        BlockPos targetPos = path[last];
+        if (!level.hasChunkAt(targetPos)) return null;
+        BlockEntity entity = level.getBlockEntity(targetPos);
+        return entity instanceof BioEnergyMachineBlockEntity machine
+                && machine.kind == Kind.GENERATOR && machine.residue > 0 ? machine : null;
+    }
+
+    private BlockPos[] buildGeneratorPath(Map<BlockPos, BlockPos> parent, BlockPos beforeTarget, BlockPos targetPos) {
+        int len = 1;
+        for (BlockPos cursor = beforeTarget; !cursor.equals(worldPosition); cursor = parent.get(cursor)) {
+            if (cursor == null) return new BlockPos[]{ targetPos };
+            len++;
+        }
+        BlockPos[] path = new BlockPos[len];
+        path[len - 1] = targetPos;
+        int idx = len - 2;
+        for (BlockPos cursor = beforeTarget; idx >= 0; cursor = parent.get(cursor)) {
+            path[idx--] = cursor.immutable();
+        }
+        return path;
     }
 
     public static FuelTier classifyFuel(ItemStack stack) {
@@ -506,23 +569,6 @@ public abstract class BioEnergyMachineBlockEntity extends BlockEntity implements
     @Override public Component getDisplayName() { return Component.translatable(getBlockState().getBlock().getDescriptionId()); }
     @Override public @Nullable AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
         return new BioEnergyMenu(id, inventory, this, worldPosition);
-    }
-
-    private final class TrackedEnergyStorage extends EnergyStorage {
-        private TrackedEnergyStorage(int capacity, int receive, int extract) { super(capacity, receive, extract); }
-        private void setStored(int amount) { energy = Math.max(0, Math.min(capacity, amount)); }
-        private int maxExtractRate() { return Math.max(maxExtract, 1); }
-        private void receiveInternal(int amount) { energy = Math.min(capacity, energy + Math.max(0, amount)); }
-        @Override public int receiveEnergy(int amount, boolean simulate) {
-            int received = super.receiveEnergy(amount, simulate);
-            if (received > 0 && !simulate) setChanged();
-            return received;
-        }
-        @Override public int extractEnergy(int amount, boolean simulate) {
-            int extracted = super.extractEnergy(amount, simulate);
-            if (extracted > 0 && !simulate) setChanged();
-            return extracted;
-        }
     }
 
     private final class DirectionalEnergyStorage implements IEnergyStorage {

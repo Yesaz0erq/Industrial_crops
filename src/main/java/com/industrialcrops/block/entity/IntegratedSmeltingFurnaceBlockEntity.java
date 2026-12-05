@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.block.IntegratedSmeltingFurnaceBlock;
 import com.industrialcrops.machine.BulkStorageItemHandler;
@@ -8,7 +9,7 @@ import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.registry.ModItems;
 import com.industrialcrops.screen.IntegratedSmeltingFurnaceMenu;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,7 +57,7 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
     private static final int[] TIER_ROWS = {3, 4, 5, 6, 6};
     private static final int[] TIER_LIMIT = {64, 64, 64, 99, 999};
 
-    private final TrackedEnergyStorage energy = new TrackedEnergyStorage();
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, RECEIVE_RATE, null);
     /** Smelt modes: once, twice, or keep re-smelting until the result cannot be smelted further. */
     public static final int MODE_ONCE = 0, MODE_TWICE = 1, MODE_FULL = 2;
     private static final int[] MODE_PASSES = {1, 2, 16};
@@ -65,14 +66,20 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
     /** How many times the items in each slot have already been smelted. */
     private final byte[] passes = new byte[MAX_SLOTS];
     private int mode = MODE_ONCE;
-    private final Map<Item, Optional<ItemStack>> recipeCache = new HashMap<>();
+    private final Map<Item, ItemStack> recipeCache = new IdentityHashMap<>();
+    private int cachedTier;
+    private int cachedActiveSlots = TIER_ROWS[0] * COLUMNS;
+    private int cachedSlotLimit = TIER_LIMIT[0];
+    private final int[] laneSlots = new int[LANES];
+    private int laneCount;
+    private boolean lanesDirty = true;
     private int progress;
     private int lanes;
 
     private final BulkStorageItemHandler storage = new BulkStorageItemHandler(MAX_SLOTS) {
         @Override
         public int getSlotLimit(int slot) {
-            return slot < activeSlots() ? slotLimit() : 0;
+            return slot < cachedActiveSlots ? cachedSlotLimit : 0;
         }
 
         @Override
@@ -82,7 +89,7 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return slot < activeSlots();
+            return slot < cachedActiveSlots;
         }
 
         @Override
@@ -91,6 +98,7 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
                 finished[slot] = false;
                 passes[slot] = 0;
             }
+            lanesDirty = true;
             setChanged();
         }
     };
@@ -108,6 +116,10 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
 
         @Override
         protected void onContentsChanged(int slot) {
+            if (slot == STORAGE_UPGRADE_SLOT) {
+                refreshTierCache();
+                lanesDirty = true;
+            }
             setChanged();
         }
     };
@@ -119,20 +131,20 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
 
         @Override
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (slot >= activeSlots() || finished[slot]) return stack;
+            if (slot >= cachedActiveSlots || finished[slot]) return stack;
             return storage.insertItem(slot, stack, simulate);
         }
 
         @Override
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (slot >= activeSlots()) return ItemStack.EMPTY;
+            if (slot >= cachedActiveSlots) return ItemStack.EMPTY;
             ItemStack stack = storage.getStackInSlot(slot);
-            if (stack.isEmpty() || !finished[slot] && smeltResult(stack).isPresent()) return ItemStack.EMPTY;
+            if (stack.isEmpty() || !finished[slot] && !smeltResultRaw(stack).isEmpty()) return ItemStack.EMPTY;
             return storage.extractItem(slot, Math.min(amount, stack.getMaxStackSize()), simulate);
         }
 
         @Override public int getSlotLimit(int slot) { return storage.getSlotLimit(slot); }
-        @Override public boolean isItemValid(int slot, ItemStack stack) { return slot < activeSlots() && !finished[slot]; }
+        @Override public boolean isItemValid(int slot, ItemStack stack) { return slot < cachedActiveSlots && !finished[slot]; }
     };
 
     private final ContainerData data = new ContainerData() {
@@ -199,8 +211,23 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
         return 0;
     }
 
+    private void refreshTierCache() {
+        cachedTier = storageTierOf(upgrades.getStackInSlot(STORAGE_UPGRADE_SLOT));
+        cachedActiveSlots = rowsForTier(cachedTier) * COLUMNS;
+        cachedSlotLimit = limitForTier(cachedTier);
+    }
+
+    public void notifyStorageSlotChanged(int slot) {
+        if (slot >= 0 && slot < MAX_SLOTS && storage.getStackInSlot(slot).isEmpty()) {
+            finished[slot] = false;
+            passes[slot] = 0;
+        }
+        lanesDirty = true;
+        setChanged();
+    }
+
     public int tier() {
-        return storageTierOf(upgrades.getStackInSlot(STORAGE_UPGRADE_SLOT));
+        return cachedTier;
     }
 
     public static int rowsForTier(int tier) {
@@ -212,16 +239,16 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
     }
 
     public int activeSlots() {
-        return rowsForTier(tier()) * COLUMNS;
+        return cachedActiveSlots;
     }
 
     public int slotLimit() {
-        return limitForTier(tier());
+        return cachedSlotLimit;
     }
 
     private int stackLimit(int slot, ItemStack stack) {
-        if (slot >= activeSlots()) return 0;
-        return stackLimitFor(tier(), stack);
+        if (slot >= cachedActiveSlots) return 0;
+        return stackLimitFor(cachedTier, stack);
     }
 
     /** Per-slot cap for a stack at a tier: vanilla stack size up to 64, larger tiers lift it for stackable items. */
@@ -251,28 +278,38 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
 
     private void serverTick(Level level, BlockPos pos, BlockState state) {
         PoweredMachineSupport.pullEnergy(level, pos, energy, RECEIVE_RATE);
-        if (level.getGameTime() % 1200 == 0) recipeCache.clear();
+        long time = level.getGameTime();
+        if (time % 1200 == 0) {
+            recipeCache.clear();
+            lanesDirty = true;
+        } else if (time % 20 == 0) {
+            lanesDirty = true;
+        }
 
-        List<Integer> work = pickLanes();
+        if (lanesDirty) {
+            refreshLanes();
+        }
         boolean working = false;
-        if (work.isEmpty()) {
+        if (laneCount == 0) {
             if (progress != 0 || lanes != 0) {
                 progress = 0;
                 lanes = 0;
                 setChanged();
             }
         } else {
-            lanes = work.size();
+            int count = laneCount;
+            lanes = count;
             int step = SpeedUpgradeHelper.progressStep(upgrades, 0, SPEED_SLOTS, PROCESS_TICKS);
             int advance = Math.min(step, PROCESS_TICKS - progress);
-            int cost = ENERGY_PER_LANE_TICK * advance * work.size();
+            int cost = ENERGY_PER_LANE_TICK * advance * count;
             if (energy.getEnergyStored() >= cost) {
                 energy.consume(cost);
                 progress += advance;
                 working = true;
                 if (progress >= PROCESS_TICKS) {
-                    for (int slot : work) smeltOne(slot);
+                    for (int i = 0; i < count; i++) smeltOne(laneSlots[i]);
                     progress = 0;
+                    lanesDirty = true;
                 }
                 setChanged();
             }
@@ -283,46 +320,56 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
     }
 
     /** Up to 9 slots holding smeltable, unfinished items whose result has room. */
-    private List<Integer> pickLanes() {
-        List<Integer> work = new ArrayList<>();
-        int active = activeSlots();
-        for (int slot = 0; slot < active && work.size() < LANES; slot++) {
+    private void refreshLanes() {
+        int count = 0;
+        int active = cachedActiveSlots;
+        for (int slot = 0; slot < active && count < LANES; slot++) {
             ItemStack stack = storage.getStackInSlot(slot);
             if (stack.isEmpty() || finished[slot]) continue;
-            Optional<ItemStack> result = smeltResult(stack);
-            if (result.isPresent() && roomFor(result.get(), slot, stack.getCount() == 1)) work.add(slot);
+            ItemStack result = smeltResultRaw(stack);
+            if (!result.isEmpty() && roomFor(result, slot, stack.getCount() == 1)) {
+                laneSlots[count++] = slot;
+            }
         }
-        return work;
+        laneCount = count;
+        lanesDirty = false;
+    }
+
+    private ItemStack smeltResultRaw(ItemStack input) {
+        if (level == null || input.isEmpty()) return ItemStack.EMPTY;
+        Item item = input.getItem();
+        ItemStack cached = recipeCache.get(item);
+        if (cached != null) return cached;
+        SimpleContainer recipeInput = new SimpleContainer(input.copyWithCount(1));
+        SmeltingRecipe holder = level.getRecipeManager()
+                .getRecipeFor(RecipeType.SMELTING, recipeInput, level).orElse(null);
+        ItemStack result = holder == null ? ItemStack.EMPTY : holder.assemble(recipeInput, level.registryAccess());
+        ItemStack stored = result.isEmpty() ? ItemStack.EMPTY : result;
+        recipeCache.put(item, stored);
+        return stored;
     }
 
     public Optional<ItemStack> smeltResult(ItemStack input) {
-        if (level == null || input.isEmpty()) return Optional.empty();
-        return recipeCache.computeIfAbsent(input.getItem(), item -> {
-            SimpleContainer recipeInput = new SimpleContainer(input.copyWithCount(1));
-            SmeltingRecipe holder = level.getRecipeManager()
-                    .getRecipeFor(RecipeType.SMELTING, recipeInput, level).orElse(null);
-            if (holder == null) return Optional.empty();
-            ItemStack result = holder.assemble(recipeInput, level.registryAccess());
-            return result.isEmpty() ? Optional.empty() : Optional.of(result);
-        }).map(ItemStack::copy);
+        ItemStack result = smeltResultRaw(input);
+        return result.isEmpty() ? Optional.empty() : Optional.of(result.copy());
     }
 
     /** Whether a result made from {@code sourceSlot} is done, given the smelt mode and whether it can be smelted again. */
     private boolean resultIsFinal(ItemStack result, int nextPasses) {
-        return nextPasses >= MODE_PASSES[mode] || smeltResult(result).isEmpty();
+        return nextPasses >= MODE_PASSES[mode] || smeltResultRaw(result).isEmpty();
     }
 
     private boolean accepts(int slot, ItemStack result, boolean isFinal, int nextPasses) {
         ItemStack stack = storage.getStackInSlot(slot);
         return finished[slot] == isFinal && (isFinal || passes[slot] == nextPasses)
                 && ItemStack.isSameItemSameTags(stack, result)
-                && stack.getCount() + result.getCount() <= stackLimitFor(tier(), stack);
+                && stack.getCount() + result.getCount() <= stackLimitFor(cachedTier, stack);
     }
 
     private boolean roomFor(ItemStack result, int sourceSlot, boolean sourceEmpties) {
         int nextPasses = passes[sourceSlot] + 1;
         boolean isFinal = resultIsFinal(result, nextPasses);
-        int active = activeSlots();
+        int active = cachedActiveSlots;
         for (int slot = 0; slot < active; slot++) {
             ItemStack stack = storage.getStackInSlot(slot);
             if (stack.isEmpty() || slot == sourceSlot && sourceEmpties) return true;
@@ -334,17 +381,17 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
     private void smeltOne(int slot) {
         ItemStack input = storage.getStackInSlot(slot);
         if (input.isEmpty() || finished[slot]) return;
-        Optional<ItemStack> result = smeltResult(input);
-        if (result.isEmpty() || !roomFor(result.get(), slot, input.getCount() == 1)) return;
+        ItemStack result = smeltResultRaw(input);
+        if (result.isEmpty() || !roomFor(result, slot, input.getCount() == 1)) return;
         int nextPasses = passes[slot] + 1;
-        boolean isFinal = resultIsFinal(result.get(), nextPasses);
+        boolean isFinal = resultIsFinal(result, nextPasses);
         input.shrink(1);
         storage.setStackInSlot(slot, input.isEmpty() ? ItemStack.EMPTY : input);
-        insertResult(result.get(), isFinal, nextPasses);
+        insertResult(result, isFinal, nextPasses);
     }
 
     private void insertResult(ItemStack result, boolean isFinal, int nextPasses) {
-        int active = activeSlots();
+        int active = cachedActiveSlots;
         for (int slot = 0; slot < active && !result.isEmpty(); slot++) {
             if (!accepts(slot, result, isFinal, nextPasses)) continue;
             ItemStack stack = storage.getStackInSlot(slot);
@@ -371,9 +418,10 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
         for (int slot = 0; slot < MAX_SLOTS; slot++) {
             ItemStack stack = storage.getStackInSlot(slot);
             if (stack.isEmpty() || passes[slot] == 0) continue;
-            boolean done = passes[slot] >= MODE_PASSES[mode] || smeltResult(stack).isEmpty();
+            boolean done = passes[slot] >= MODE_PASSES[mode] || smeltResultRaw(stack).isEmpty();
             finished[slot] = done;
         }
+        lanesDirty = true;
         setChanged();
     }
 
@@ -438,6 +486,8 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
             passes[slot] = slot < storedPasses.length ? storedPasses[slot] : (byte) (finished[slot] ? 1 : 0);
         }
         mode = Math.max(0, Math.min(MODE_FULL, tag.getInt("Mode")));
+        refreshTierCache();
+        lanesDirty = true;
     }
 
     @Override
@@ -459,9 +509,4 @@ public final class IntegratedSmeltingFurnaceBlockEntity extends BlockEntity impl
         return new IntegratedSmeltingFurnaceMenu(containerId, playerInventory, this, worldPosition);
     }
 
-    private static final class TrackedEnergyStorage extends EnergyStorage {
-        private TrackedEnergyStorage() { super(ENERGY_CAPACITY, RECEIVE_RATE, 0); }
-        private void setStored(int value) { energy = Math.max(0, Math.min(capacity, value)); }
-        private void consume(int value) { energy = Math.max(0, energy - value); }
-    }
 }

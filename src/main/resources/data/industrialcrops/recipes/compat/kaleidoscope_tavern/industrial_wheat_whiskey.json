@@ -1,0 +1,13 @@
+{
+  "conditions": [
+    { "type": "forge:mod_loaded", "modid": "kaleidoscope_tavern" }
+  ],
+  "type": "kaleidoscope_tavern:barrel",
+  "fluid": "minecraft:water",
+  "carrier": { "item": "kaleidoscope_tavern:empty_bottle" },
+  "ingredients": [
+    { "item": "industrialcrops:industrial_wheat" }
+  ],
+  "result": { "item": "kaleidoscope_tavern:whiskey" },
+  "unit_time": 2400
+}

@@ -1,5 +1,7 @@
 package com.industrialcrops.entity;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
@@ -24,6 +26,9 @@ import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 public abstract class IndustrialGearSlime extends FriendlyIndustrialSlime implements GeoEntity {
+    private record AnimationSet(RawAnimation idle, RawAnimation jump, RawAnimation land) {}
+
+    private static final Map<String, AnimationSet> ANIMATION_SETS = new ConcurrentHashMap<>();
     private final DustParticleOptions jumpParticle;
     private final RawAnimation idleAnimation;
     private final RawAnimation jumpAnimation;
@@ -41,9 +46,14 @@ public abstract class IndustrialGearSlime extends FriendlyIndustrialSlime implem
     ) {
         super(entityType, level);
         this.jumpParticle = jumpParticle;
-        this.idleAnimation = RawAnimation.begin().thenLoop("animation." + animationPrefix + ".idle");
-        this.jumpAnimation = RawAnimation.begin().thenPlayAndHold("animation." + animationPrefix + ".jump");
-        this.landAnimation = RawAnimation.begin().thenPlay("animation." + animationPrefix + ".land");
+        AnimationSet animations = ANIMATION_SETS.computeIfAbsent(animationPrefix, prefix -> new AnimationSet(
+                RawAnimation.begin().thenLoop("animation." + prefix + ".idle"),
+                RawAnimation.begin().thenPlayAndHold("animation." + prefix + ".jump"),
+                RawAnimation.begin().thenPlay("animation." + prefix + ".land")
+        ));
+        this.idleAnimation = animations.idle();
+        this.jumpAnimation = animations.jump();
+        this.landAnimation = animations.land();
         setSize(1, true);
     }
 

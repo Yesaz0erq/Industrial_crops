@@ -5,6 +5,7 @@ import com.industrialcrops.machine.ApStructure;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +36,8 @@ public final class ApHologramRenderer<T extends ApControllerBlockEntity> impleme
    private static final int CHECKS_PER_TICK = 256;
    private final BlockRenderDispatcher blocks;
    private final Map<T, Preview> previews = new WeakHashMap<>();
+   private final ApStructure.Part[] frameParts = new ApStructure.Part[MAX_GHOSTS];
+   private final boolean[] frameObstructed = new boolean[MAX_GHOSTS];
 
    public ApHologramRenderer(Context context) {
       this.blocks = context.getBlockRenderDispatcher();
@@ -48,47 +51,79 @@ public final class ApHologramRenderer<T extends ApControllerBlockEntity> impleme
          return;
       }
       ApStructure.Layout layout = controller.layout();
+      BlockPos origin = controller.getBlockPos();
       Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
       Preview preview = this.previews.get(controller);
       if (preview == null || preview.layout != layout) {
-         preview = new Preview(layout, camera);
+         preview = new Preview(layout, origin, camera);
          this.previews.put(controller, preview);
       }
       preview.update(level, camera);
-      BlockPos origin = controller.getBlockPos();
       float pulse = 0.5F + 0.5F * Mth.sin((level.getGameTime() + partialTick) * 0.12F);
       int alpha = (int)(95.0F + 60.0F * pulse);
-      MultiBufferSource ghosts = ignored -> new GhostConsumer(buffers.getBuffer(Sheets.translucentCullBlockSheet()), alpha);
 
       // Selection is cached and bounded. Recheck only visible entries, so newly placed blocks disappear immediately.
       int drawn = 0;
-      for (ApStructure.Part part : preview.visible) {
-         if (drawn >= MAX_GHOSTS) break;
-         if (!level.hasChunkAt(part.pos()) || part.matches(level)) continue;
-         drawn++;
-         BlockState current = level.getBlockState(part.pos());
-         double x = part.pos().getX() - origin.getX();
-         double y = part.pos().getY() - origin.getY();
-         double z = part.pos().getZ() - origin.getZ();
+      boolean hasGhostModels = false;
+      for (int i = 0; i < preview.visibleCount && drawn < MAX_GHOSTS; i++) {
+         ApStructure.Part part = preview.visible[i];
+         BlockPos partPos = part.pos();
+         if (!level.hasChunkAt(partPos)) continue;
+         BlockState current = level.getBlockState(partPos);
+         if (part.matchesState(level, current)) continue;
          boolean obstructed = part.category() == ApStructure.Category.CLEARANCE || (!current.isAir() && !current.canBeReplaced());
-         if (!obstructed) {
-            BlockState example = part.example();
-            if (example.getRenderShape() == RenderShape.MODEL) {
-               poses.pushPose();
-               poses.translate(x + 0.5, y + 0.5, z + 0.5);
-               float scale = 0.86F + 0.04F * pulse;
-               poses.scale(scale, scale, scale);
-               poses.translate(-0.5, -0.5, -0.5);
-               this.blocks.renderSingleBlock(example, poses, ghosts, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
-               poses.popPose();
-            }
+         this.frameParts[drawn] = part;
+         this.frameObstructed[drawn] = obstructed;
+         if (!obstructed && part.example().getRenderShape() == RenderShape.MODEL) {
+            hasGhostModels = true;
          }
-         LevelRenderer.renderLineBox(poses, buffers.getBuffer(RenderType.lines()),
-            x + 0.02, y + 0.02, z + 0.02, x + 0.98, y + 0.98, z + 0.98,
-            obstructed ? 1.0F : 0.37F, obstructed ? 0.25F : 0.89F, obstructed ? 0.25F : 1.0F, 0.55F + 0.35F * pulse);
+         drawn++;
       }
-      AABB bounds = layout.bounds().move(-origin.getX(), -origin.getY(), -origin.getZ()).inflate(0.02);
-      LevelRenderer.renderLineBox(poses, buffers.getBuffer(RenderType.lines()), bounds, 0.91F, 0.66F, 0.23F, 0.6F);
+
+      int originX = origin.getX();
+      int originY = origin.getY();
+      int originZ = origin.getZ();
+
+      // Pass 1: batch all translucent ghost blocks on a single VertexConsumer.
+      if (hasGhostModels) {
+         GhostConsumer ghostConsumer = new GhostConsumer(buffers.getBuffer(Sheets.translucentCullBlockSheet()), alpha);
+         MultiBufferSource ghosts = ignored -> ghostConsumer;
+         float scale = 0.86F + 0.04F * pulse;
+         for (int i = 0; i < drawn; i++) {
+            if (this.frameObstructed[i]) continue;
+            ApStructure.Part part = this.frameParts[i];
+            BlockState example = part.example();
+            if (example.getRenderShape() != RenderShape.MODEL) continue;
+            BlockPos partPos = part.pos();
+            double x = partPos.getX() - originX;
+            double y = partPos.getY() - originY;
+            double z = partPos.getZ() - originZ;
+            poses.pushPose();
+            poses.translate(x + 0.5, y + 0.5, z + 0.5);
+            poses.scale(scale, scale, scale);
+            poses.translate(-0.5, -0.5, -0.5);
+            this.blocks.renderSingleBlock(example, poses, ghosts, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+            poses.popPose();
+         }
+      }
+
+      // Pass 2: batch all line boxes and the outer structure outline together.
+      VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+      float lineAlpha = 0.55F + 0.35F * pulse;
+      for (int i = 0; i < drawn; i++) {
+         BlockPos partPos = this.frameParts[i].pos();
+         double x = partPos.getX() - originX;
+         double y = partPos.getY() - originY;
+         double z = partPos.getZ() - originZ;
+         boolean obstructed = this.frameObstructed[i];
+         LevelRenderer.renderLineBox(poses, lines,
+            x + 0.02, y + 0.02, z + 0.02, x + 0.98, y + 0.98, z + 0.98,
+            obstructed ? 1.0F : 0.37F, obstructed ? 0.25F : 0.89F, obstructed ? 0.25F : 1.0F, lineAlpha);
+      }
+      if (drawn > 0) {
+         Arrays.fill(this.frameParts, 0, drawn, null);
+      }
+      LevelRenderer.renderLineBox(poses, lines, preview.relativeBounds, 0.91F, 0.66F, 0.23F, 0.6F);
    }
 
    public AABB getRenderBoundingBox(T controller) {
@@ -106,16 +141,21 @@ public final class ApHologramRenderer<T extends ApControllerBlockEntity> impleme
 
    private static final class Preview {
       final ApStructure.Layout layout;
+      final AABB relativeBounds;
       final List<ApStructure.Part> parts;
       final Map<BlockPos, ApStructure.Part> missing = new HashMap<>();
-      List<ApStructure.Part> visible = List.of();
+      final ApStructure.Part[] visible = new ApStructure.Part[MAX_GHOSTS];
+      final ApStructure.Part[] heapParts = new ApStructure.Part[MAX_GHOSTS];
+      final double[] heapDist = new double[MAX_GHOSTS];
+      int visibleCount;
       int cursor;
       long lastScan = Long.MIN_VALUE;
       long lastSelect = Long.MIN_VALUE;
       Vec3 selectionCamera;
 
-      Preview(ApStructure.Layout layout, Vec3 camera) {
+      Preview(ApStructure.Layout layout, BlockPos origin, Vec3 camera) {
          this.layout = layout;
+         this.relativeBounds = layout.bounds().move(-origin.getX(), -origin.getY(), -origin.getZ()).inflate(0.02);
          ArrayList<ApStructure.Part> sorted = new ArrayList<>(layout.parts());
          sorted.sort(Comparator.comparingDouble(part -> distance(part, camera)));
          this.parts = List.copyOf(sorted);
@@ -126,18 +166,82 @@ public final class ApHologramRenderer<T extends ApControllerBlockEntity> impleme
          long now = level.getGameTime();
          if (this.lastScan != now) {
             this.lastScan = now;
-            for (int n = 0; n < Math.min(CHECKS_PER_TICK, this.parts.size()); n++) {
+            int total = this.parts.size();
+            int steps = Math.min(CHECKS_PER_TICK, total);
+            for (int n = 0; n < steps; n++) {
                ApStructure.Part part = this.parts.get(this.cursor++);
-               if (this.cursor >= this.parts.size()) this.cursor = 0;
-               if (!level.hasChunkAt(part.pos()) || part.matches(level)) this.missing.remove(part.pos());
-               else this.missing.put(part.pos(), part);
+               if (this.cursor >= total) this.cursor = 0;
+               BlockPos pos = part.pos();
+               if (!level.hasChunkAt(pos) || part.matchesState(level, level.getBlockState(pos))) this.missing.remove(pos);
+               else this.missing.put(pos, part);
             }
          }
          if (this.lastSelect == Long.MIN_VALUE || now - this.lastSelect >= 10 || camera.distanceToSqr(this.selectionCamera) >= 4.0) {
             this.lastSelect = now;
             this.selectionCamera = camera;
-            this.visible = this.missing.values().stream()
-               .sorted(Comparator.comparingDouble(part -> distance(part, camera))).limit(MAX_GHOSTS).toList();
+            selectNearest(camera);
+         }
+      }
+
+      private void selectNearest(Vec3 camera) {
+         int size = 0;
+         for (ApStructure.Part part : this.missing.values()) {
+            double dist = distance(part, camera);
+            if (size < MAX_GHOSTS) {
+               int idx = size++;
+               while (idx > 0) {
+                  int parent = (idx - 1) >>> 1;
+                  if (this.heapDist[parent] >= dist) break;
+                  this.heapDist[idx] = this.heapDist[parent];
+                  this.heapParts[idx] = this.heapParts[parent];
+                  idx = parent;
+               }
+               this.heapDist[idx] = dist;
+               this.heapParts[idx] = part;
+            } else if (dist < this.heapDist[0]) {
+               int idx = 0;
+               int half = size >>> 1;
+               while (idx < half) {
+                  int child = (idx << 1) + 1;
+                  int right = child + 1;
+                  if (right < size && this.heapDist[right] > this.heapDist[child]) child = right;
+                  if (dist >= this.heapDist[child]) break;
+                  this.heapDist[idx] = this.heapDist[child];
+                  this.heapParts[idx] = this.heapParts[child];
+                  idx = child;
+               }
+               this.heapDist[idx] = dist;
+               this.heapParts[idx] = part;
+            }
+         }
+         int prevCount = this.visibleCount;
+         this.visibleCount = size;
+         for (int out = size - 1; out >= 0; out--) {
+            this.visible[out] = this.heapParts[0];
+            size--;
+            if (size > 0) {
+               double lastDist = this.heapDist[size];
+               ApStructure.Part lastPart = this.heapParts[size];
+               int idx = 0;
+               int half = size >>> 1;
+               while (idx < half) {
+                  int child = (idx << 1) + 1;
+                  int right = child + 1;
+                  if (right < size && this.heapDist[right] > this.heapDist[child]) child = right;
+                  if (lastDist >= this.heapDist[child]) break;
+                  this.heapDist[idx] = this.heapDist[child];
+                  this.heapParts[idx] = this.heapParts[child];
+                  idx = child;
+               }
+               this.heapDist[idx] = lastDist;
+               this.heapParts[idx] = lastPart;
+            }
+         }
+         if (this.visibleCount > 0) {
+            Arrays.fill(this.heapParts, 0, this.visibleCount, null);
+         }
+         if (this.visibleCount < prevCount) {
+            Arrays.fill(this.visible, this.visibleCount, prevCount, null);
          }
       }
    }

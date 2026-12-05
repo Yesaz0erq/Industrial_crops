@@ -5,6 +5,7 @@ import com.industrialcrops.block.entity.ItemNetworkTerminalBlockEntity;
 import com.industrialcrops.block.entity.MatterMachineBlockEntity;
 import com.industrialcrops.registry.ModMenus;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
@@ -33,6 +34,7 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
     public static final int UPGRADE_SLOT_X = -58;
     public static final int UPGRADE_SLOT_Y = 45;
 
+    private static final MatterMachineBlockEntity.Kind[] KINDS = MatterMachineBlockEntity.Kind.values();
     private final MatterMachineBlockEntity blockEntity;
     private final BlockPos pos;
     private final ContainerData machineData;
@@ -50,6 +52,10 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
     private int selected = -1;
     private int syncedSelected = -1;
     private String searchQuery = "";
+    private String normalizedQuery = "";
+    private ItemNetworkTerminalBlockEntity cachedTerminal;
+    private int cachedMatchesVersion = Integer.MIN_VALUE;
+    private List<Integer> cachedMatches = List.of();
     private boolean upgradeSlotsVisible;
 
     public MatterMachineMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
@@ -156,7 +162,7 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
             addDataSlot(new DataSlot() {
                 @Override public int get() {
                     ItemNetworkTerminalBlockEntity terminal = blockEntity.findConnectedTerminal();
-                    return terminal == null ? 0 : (int) Math.min(Integer.MAX_VALUE, terminal.count(toAbsoluteIndex(slot)));
+                    return terminal == null ? 0 : (int) Math.min(Integer.MAX_VALUE, terminal.count(toAbsoluteIndex(terminal, slot)));
                 }
                 @Override public void set(int value) { counts[slot] = value; }
             });
@@ -167,7 +173,7 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
     public int progress() { return machineData.get(2); }
     public int maxProgress() { return machineData.get(3); }
     public MatterMachineBlockEntity.Kind kind() {
-        return MatterMachineBlockEntity.Kind.values()[Math.max(0, Math.min(2, machineData.get(4)))];
+        return KINDS[Math.max(0, Math.min(2, machineData.get(4)))];
     }
     public boolean isEnergySideEnabled(Direction direction) { return (machineData.get(5) & (1 << direction.ordinal())) != 0; }
     public boolean isRelativeEnergySideEnabled(int relativeSide) { return isEnergySideEnabled(toWorldDirection(relativeSide)); }
@@ -183,7 +189,14 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
     public BlockPos getBlockPos() { return pos; }
 
     public void setSearchQuery(String query) {
-        searchQuery = query == null ? "" : query;
+        String raw = query == null ? "" : query;
+        String nextNormalized = raw.strip().toLowerCase(Locale.ROOT);
+        searchQuery = raw;
+        if (nextNormalized.equals(normalizedQuery)) {
+            return;
+        }
+        normalizedQuery = nextNormalized;
+        cachedMatchesVersion = Integer.MIN_VALUE;
         page = 0;
         selected = -1;
         broadcastChanges();
@@ -305,27 +318,50 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
                 && player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) <= 64;
     }
 
+    private List<Integer> getFilteredMatches(ItemNetworkTerminalBlockEntity terminal) {
+        int version = terminal.contentVersion();
+        if (cachedTerminal != terminal || cachedMatchesVersion != version) {
+            cachedTerminal = terminal;
+            cachedMatches = terminal.matchingIndices(normalizedQuery);
+            cachedMatchesVersion = version;
+        }
+        return cachedMatches;
+    }
+
     private int getServerPageCount() {
         ItemNetworkTerminalBlockEntity terminal = blockEntity.findConnectedTerminal();
         if (terminal == null) return 1;
-        int rows = (terminal.matchingIndices(searchQuery).size() + 8) / 9;
+        int size = normalizedQuery.isEmpty() ? terminal.size() : getFilteredMatches(terminal).size();
+        int rows = (size + 8) / 9;
         return Math.max(1, rows - TERMINAL_ROWS + 1);
     }
 
     private int toAbsoluteIndex(int visibleIndex) {
         ItemNetworkTerminalBlockEntity terminal = blockEntity.findConnectedTerminal();
-        if (terminal == null) return -1;
-        List<Integer> matches = terminal.matchingIndices(searchQuery);
+        return terminal == null ? -1 : toAbsoluteIndex(terminal, visibleIndex);
+    }
+
+    private int toAbsoluteIndex(ItemNetworkTerminalBlockEntity terminal, int visibleIndex) {
         int filtered = page * 9 + visibleIndex;
-        return filtered >= 0 && filtered < matches.size() ? matches.get(filtered) : -1;
+        if (filtered < 0) return -1;
+        if (normalizedQuery.isEmpty()) {
+            return filtered < terminal.size() ? filtered : -1;
+        }
+        List<Integer> matches = getFilteredMatches(terminal);
+        return filtered < matches.size() ? matches.get(filtered) : -1;
     }
 
     private int selectedVisibleIndex() {
         if (selected < 0) return -1;
         ItemNetworkTerminalBlockEntity terminal = blockEntity.findConnectedTerminal();
         if (terminal == null) return -1;
-        List<Integer> matches = terminal.matchingIndices(searchQuery);
-        int filtered = matches.indexOf(selected);
+        int filtered;
+        if (normalizedQuery.isEmpty()) {
+            if (selected >= terminal.size()) return -1;
+            filtered = selected;
+        } else {
+            filtered = getFilteredMatches(terminal).indexOf(selected);
+        }
         int firstVisible = page * 9;
         return filtered < firstVisible || filtered >= firstVisible + TERMINAL_SLOTS ? -1 : filtered - firstVisible;
     }
@@ -342,7 +378,7 @@ public final class MatterMachineMenu extends AbstractContainerMenu {
         @Override public ItemStack getItem() {
             ItemNetworkTerminalBlockEntity terminal = blockEntity.findConnectedTerminal();
             return terminal != null && terminal.getLevel() != null && !terminal.getLevel().isClientSide()
-                    ? terminal.displayStack(toAbsoluteIndex(getSlotIndex())) : super.getItem();
+                    ? terminal.displayStack(toAbsoluteIndex(terminal, getSlotIndex())) : super.getItem();
         }
         @Override public boolean mayPlace(ItemStack stack) { return false; }
         @Override public boolean mayPickup(Player player) { return false; }

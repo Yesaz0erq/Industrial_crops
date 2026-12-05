@@ -1,10 +1,16 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.machine.PoweredMachineSupport;
 import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.screen.AutomaticPlanterMenu;
 import com.industrialcrops.util.ForgeCapabilityUtil;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -16,6 +22,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
@@ -63,7 +70,7 @@ public final class AutomaticPlanterBlockEntity extends BlockEntity implements Me
             setChanged();
         }
     };
-    private final TrackedEnergyStorage energy = new TrackedEnergyStorage();
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, ENERGY_RECEIVE_RATE, this::setChanged);
 
     private int scanIndex;
     private int cooldown;
@@ -102,59 +109,71 @@ public final class AutomaticPlanterBlockEntity extends BlockEntity implements Me
     }
 
     private void tryPlantNextPosition() {
-        if (level == null || energy.getEnergyStored() < ENERGY_PER_PLANT || !hasAnySeedSource()) {
+        if (level == null || energy.getEnergyStored() < ENERGY_PER_PLANT) {
+            return;
+        }
+        List<SeedSource> seedSources = collectSeedSources();
+        if (seedSources.isEmpty()) {
             return;
         }
 
+        BlockPos.MutableBlockPos target = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
         for (int attempt = 0; attempt < SCAN_ATTEMPTS; attempt++) {
-            BlockPos target = nextTarget();
-            if (!isOpenFarmland(target)) {
+            if (!nextTarget(target) || !isOpenFarmland(target, below)) {
                 continue;
             }
-            if (plantFrom(inventory, target)) {
+            BlockPos soil = below.immutable();
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(soil), Direction.UP, soil, false);
+            for (SeedSource source : seedSources) {
+                if (!tryPlaceSeed(source.simulated(), hit)) {
+                    continue;
+                }
+                ItemStack extracted = source.handler().extractItem(source.slot(), 1, false);
+                if (extracted.isEmpty()) {
+                    return;
+                }
                 energy.consume(ENERGY_PER_PLANT);
                 plantedCount++;
                 setChanged();
                 return;
             }
+        }
+    }
+
+    private List<SeedSource> collectSeedSources() {
+        List<SeedSource> sources = new ArrayList<>();
+        Set<Item> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        collectSeedSourcesFrom(inventory, sources, seen);
+        if (level != null) {
             for (Direction direction : Direction.values()) {
+                BlockPos neighborPos = worldPosition.relative(direction);
+                if (!level.hasChunk(neighborPos.getX() >> 4, neighborPos.getZ() >> 4)) continue;
                 IItemHandler handler = ForgeCapabilityUtil.find(level, ForgeCapabilities.ITEM_HANDLER,
-                        worldPosition.relative(direction),
-                        direction.getOpposite()
-                );
-                if (handler != null && plantFrom(handler, target)) {
-                    energy.consume(ENERGY_PER_PLANT);
-                    plantedCount++;
-                    setChanged();
-                    return;
+                        neighborPos, direction.getOpposite());
+                if (handler != null) {
+                    collectSeedSourcesFrom(handler, sources, seen);
                 }
+            }
+        }
+        return sources;
+    }
+
+    private static void collectSeedSourcesFrom(IItemHandler handler, List<SeedSource> sources, Set<Item> seen) {
+        int slots = handler.getSlots();
+        for (int slot = 0; slot < slots; slot++) {
+            ItemStack preview = handler.getStackInSlot(slot);
+            if (!isPlantableSeed(preview) || seen.contains(preview.getItem())) {
+                continue;
+            }
+            ItemStack candidate = handler.extractItem(slot, 1, true);
+            if (isPlantableSeed(candidate) && seen.add(candidate.getItem())) {
+                sources.add(new SeedSource(handler, slot, candidate));
             }
         }
     }
 
-    private boolean hasAnySeedSource() {
-        for (int slot = 0; slot < inventory.getSlots(); slot++) {
-            if (isPlantableSeed(inventory.getStackInSlot(slot))) {
-                return true;
-            }
-        }
-        if (level == null) {
-            return false;
-        }
-        for (Direction direction : Direction.values()) {
-            IItemHandler handler = ForgeCapabilityUtil.find(level, ForgeCapabilities.ITEM_HANDLER,
-                    worldPosition.relative(direction), direction.getOpposite());
-            if (handler == null) continue;
-            for (int slot = 0; slot < handler.getSlots(); slot++) {
-                if (isPlantableSeed(handler.getStackInSlot(slot))) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private BlockPos nextTarget() {
+    private boolean nextTarget(BlockPos.MutableBlockPos out) {
         int current = scanIndex++;
         if (scanIndex >= AREA_SIZE) {
             scanIndex = 0;
@@ -165,45 +184,32 @@ public final class AutomaticPlanterBlockEntity extends BlockEntity implements Me
         int x = (chunkX - 1) * 16 + current % AREA_SIDE;
         int z = (chunkZ - 1) * 16 + current / AREA_SIDE;
         if (level == null || !level.hasChunk(x >> 4, z >> 4)) {
-            return worldPosition;
+            return false;
         }
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-        return new BlockPos(x, y, z);
+        out.set(x, y, z);
+        return true;
     }
 
-    private boolean isOpenFarmland(BlockPos target) {
+    private boolean isOpenFarmland(BlockPos.MutableBlockPos target, BlockPos.MutableBlockPos below) {
         if (level == null || target.equals(worldPosition)
                 || target.getY() < level.getMinBuildHeight() || target.getY() >= level.getMaxBuildHeight()) {
             return false;
         }
-        return level.getBlockState(target).isAir() && !level.getBlockState(target.below()).isAir();
+        below.set(target.getX(), target.getY() - 1, target.getZ());
+        return level.getBlockState(target).isAir() && !level.getBlockState(below).isAir();
     }
 
-    private boolean plantFrom(IItemHandler handler, BlockPos target) {
-        for (int slot = 0; slot < handler.getSlots(); slot++) {
-            ItemStack candidate = handler.extractItem(slot, 1, true);
-            if (!isPlantableSeed(candidate) || !tryPlaceSeed(candidate, target)) {
-                continue;
-            }
-            ItemStack extracted = handler.extractItem(slot, 1, false);
-            if (extracted.isEmpty()) {
-                return false;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private boolean tryPlaceSeed(ItemStack seed, BlockPos target) {
+    private boolean tryPlaceSeed(ItemStack seed, BlockHitResult hit) {
         if (level == null || !(seed.getItem() instanceof BlockItem)) {
             return false;
         }
-        BlockPos soil = target.below();
-        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(soil), Direction.UP, soil, false);
         UseOnContext context = new UseOnContext(level, null, InteractionHand.MAIN_HAND, seed, hit);
         InteractionResult result = seed.getItem().useOn(context);
         return result.consumesAction();
     }
+
+    private record SeedSource(IItemHandler handler, int slot, ItemStack simulated) {}
 
     public static boolean isPlantableSeed(ItemStack stack) {
         return !stack.isEmpty()
@@ -241,26 +247,4 @@ public final class AutomaticPlanterBlockEntity extends BlockEntity implements Me
         return new AutomaticPlanterMenu(containerId, playerInventory, this, worldPosition);
     }
 
-    private final class TrackedEnergyStorage extends EnergyStorage {
-        private TrackedEnergyStorage() {
-            super(ENERGY_CAPACITY, ENERGY_RECEIVE_RATE, 0);
-        }
-
-        private void setStored(int value) {
-            energy = Math.max(0, Math.min(capacity, value));
-        }
-
-        private void consume(int amount) {
-            energy = Math.max(0, energy - amount);
-        }
-
-        @Override
-        public int receiveEnergy(int amount, boolean simulate) {
-            int accepted = super.receiveEnergy(amount, simulate);
-            if (accepted > 0 && !simulate) {
-                setChanged();
-            }
-            return accepted;
-        }
-    }
 }

@@ -1,0 +1,6 @@
+{
+  "parent": "industrialcrops:block/iron_mixer",
+  "textures": {
+    "indicator": "minecraft:block/redstone_block"
+  }
+}

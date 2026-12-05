@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 
 public final class IncubatorMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int UPGRADE_X=-58,UPGRADE_Y=24,UPGRADE_SPACING=18;
     private static final int MACHINE_SLOT_COUNT = 5;
     private static final int PLAYER_INVENTORY_START = 5;
@@ -128,7 +129,7 @@ public final class IncubatorMenu extends AbstractContainerMenu implements Upgrad
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.INCUBATOR.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.INCUBATOR.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

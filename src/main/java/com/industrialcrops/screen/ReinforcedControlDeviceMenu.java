@@ -19,6 +19,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 public final class ReinforcedControlDeviceMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private static final int STORAGE_SLOT_COUNT = BasicCropStorageArrayBlockEntity.SLOT_COUNT;
     private static final int PROPERTY_CONNECTED = 0;
     private static final int PROPERTY_PAGE = 1;
@@ -178,7 +179,7 @@ public final class ReinforcedControlDeviceMenu extends AbstractContainerMenu {
                     && DimensionUpgradeHelper.canRemoteAccess(player, controllerLevel, controllerPos,
                     DimensionUpgradeHelper.installedUpgrade(controllerLevel, controllerPos));
         }
-        return stillValid(ContainerLevelAccess.create(player.level(), controllerPos), player, ModBlocks.CARROT_CONTROL_DEVICE.get());
+        return stillValid(this.levelAccess.get(player.level(), controllerPos), player, ModBlocks.CARROT_CONTROL_DEVICE.get());
     }
 
     private void addDataSlots() {

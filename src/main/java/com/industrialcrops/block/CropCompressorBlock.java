@@ -51,6 +51,7 @@ public final class CropCompressorBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return state.getValue(HALF) == DoubleBlockHalf.LOWER && type == ModBlockEntities.CROP_COMPRESSOR.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         CropCompressorBlockEntity.tick(tickerLevel, tickerPos, tickerState, (CropCompressorBlockEntity) blockEntity)

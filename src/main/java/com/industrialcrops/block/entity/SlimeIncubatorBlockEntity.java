@@ -46,6 +46,7 @@ public final class SlimeIncubatorBlockEntity extends BlockEntity implements Menu
             if (slot == INPUT_SLOT) {
                 activeSlimeType = getInputSlimeType(getStackInSlot(INPUT_SLOT));
                 progress = 0;
+                inputDirty = true;
             }
             setChanged();
         }
@@ -53,6 +54,10 @@ public final class SlimeIncubatorBlockEntity extends BlockEntity implements Menu
 
     private int activeSlimeType = IncubatorBlockEntity.SLIME_NONE;
     private int progress;
+    private ItemStack cachedInputRef;
+    private int cachedInputType = IncubatorBlockEntity.SLIME_NONE;
+    private ItemStack cachedResult = ItemStack.EMPTY;
+    private boolean inputDirty = true;
 
     public SlimeIncubatorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SLIME_INCUBATOR.get(), pos, state);
@@ -64,7 +69,15 @@ public final class SlimeIncubatorBlockEntity extends BlockEntity implements Menu
         }
 
         ItemStack input = slime_conversion_device.inventory.getStackInSlot(INPUT_SLOT);
-        int slimeType = getInputSlimeType(input);
+        if (slime_conversion_device.inputDirty || input != slime_conversion_device.cachedInputRef) {
+            slime_conversion_device.cachedInputRef = input;
+            int type = getInputSlimeType(input);
+            slime_conversion_device.cachedInputType = type;
+            slime_conversion_device.cachedResult = type == IncubatorBlockEntity.SLIME_NONE ? ItemStack.EMPTY
+                    : type == IncubatorBlockEntity.SLIME_FLUX ? fluxGel(input) : getSlimeDrop(type);
+            slime_conversion_device.inputDirty = false;
+        }
+        int slimeType = slime_conversion_device.cachedInputType;
         if (slimeType == IncubatorBlockEntity.SLIME_NONE) {
             slime_conversion_device.resetProgress();
             return;
@@ -76,7 +89,7 @@ public final class SlimeIncubatorBlockEntity extends BlockEntity implements Menu
             slime_conversion_device.setChanged();
         }
 
-        ItemStack result = slimeType == IncubatorBlockEntity.SLIME_FLUX ? fluxGel(input) : getSlimeDrop(slimeType);
+        ItemStack result = slime_conversion_device.cachedResult;
         if (result.isEmpty() || !canOutputAccept(slime_conversion_device.inventory.getStackInSlot(OUTPUT_SLOT), result)) {
             return;
         }
@@ -230,6 +243,7 @@ public final class SlimeIncubatorBlockEntity extends BlockEntity implements Menu
         }
         activeSlimeType = tag.getInt("ActiveSlimeType");
         progress = tag.getInt("Progress");
+        inputDirty = true;
     }
 
     @Override

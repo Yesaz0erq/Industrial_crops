@@ -49,6 +49,7 @@ public final class GourdModificationDeviceBlock extends BaseEntityBlock {
             BlockState state,
             BlockEntityType<T> type
     ) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.MELON_MODIFICATION_DEVICE.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         GourdModificationDeviceBlockEntity.tick(

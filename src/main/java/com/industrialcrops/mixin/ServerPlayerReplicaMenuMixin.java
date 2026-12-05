@@ -37,6 +37,10 @@ public abstract class ServerPlayerReplicaMenuMixin {
             )
     )
     private void industrialcrops$broadcastReplicaMenu(AbstractContainerMenu menu, Operation<Void> original) {
+        if (!UniversalReplicaData.hasTrackedMenus()) {
+            original.call(menu);
+            return;
+        }
         UniversalReplicaData.broadcastMenuChanges(menu, () -> original.call(menu));
     }
 
@@ -49,6 +53,9 @@ public abstract class ServerPlayerReplicaMenuMixin {
     )
     private boolean industrialcrops$validateReplicaMenu(AbstractContainerMenu menu, Player player,
             Operation<Boolean> original) {
+        if (!UniversalReplicaData.hasTrackedMenus()) {
+            return original.call(menu, player);
+        }
         return UniversalReplicaData.checkMenuValidity(menu, player, () -> original.call(menu, player));
     }
 }

@@ -48,7 +48,7 @@ public final class FluidPipeBlock extends BaseEntityBlock {
 
     @Override public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new FluidPipeBlockEntity(pos, state); }
     @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return type == ModBlockEntities.FLUID_PIPE.get()
+        return !level.isClientSide() && type == ModBlockEntities.FLUID_PIPE.get()
                 ? (l, p, s, e) -> FluidPipeBlockEntity.tick(l, p, s, (FluidPipeBlockEntity) e) : null;
     }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {

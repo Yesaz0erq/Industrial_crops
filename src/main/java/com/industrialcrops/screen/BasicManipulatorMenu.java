@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 public final class BasicManipulatorMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private final BlockPos manipulatorPos;
     private final @Nullable BasicCropStorageArrayBlockEntity drive;
     private final List<ManipulatorRecipeDisplay> recipes;
@@ -62,7 +63,7 @@ public final class BasicManipulatorMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        ContainerLevelAccess access = ContainerLevelAccess.create(player.level(), manipulatorPos);
+        ContainerLevelAccess access = this.levelAccess.get(player.level(), manipulatorPos);
         return stillValid(access, player, ModBlocks.BASIC_MANIPULATOR.get())
                 || stillValid(access, player, ModBlocks.ADVANCED_MANIPULATOR.get());
     }

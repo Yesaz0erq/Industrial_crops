@@ -35,6 +35,7 @@ public final class IntegratedSmeltingFurnaceScreen extends UpgradeableMachineScr
     private static boolean modePanelOpen;
 
     private final Button[] modeButtons = new Button[3];
+    private final ItemStack modeTabIcon = new ItemStack(Items.FURNACE);
     private Button modeTab;
 
     public IntegratedSmeltingFurnaceScreen(IntegratedSmeltingFurnaceMenu menu, Inventory inventory, Component title) {
@@ -204,7 +205,7 @@ public final class IntegratedSmeltingFurnaceScreen extends UpgradeableMachineScr
 
     private void renderModeTab(GuiGraphics graphics) {
         if (modeTab == null) return;
-        graphics.renderItem(new ItemStack(Items.FURNACE), modeTab.getX() + 2, modeTab.getY() + 2);
+        graphics.renderItem(modeTabIcon, modeTab.getX() + 2, modeTab.getY() + 2);
         if (modePanelOpen) {
             graphics.fill(modeTab.getX(), modeTab.getY(), modeTab.getX() + 20, modeTab.getY() + 1, IndustrialGuiStyle.ACTIVE);
             graphics.fill(modeTab.getX(), modeTab.getY(), modeTab.getX() + 1, modeTab.getY() + 20, IndustrialGuiStyle.ACTIVE);

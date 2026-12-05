@@ -10,6 +10,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** Persistent, non-interactive anchor used to render the selected impact block. */
 public final class TargetMarkerEntity extends Entity {
@@ -38,7 +39,9 @@ public final class TargetMarkerEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
-        setDeltaMovement(0.0D, 0.0D, 0.0D);
+        if (!getDeltaMovement().equals(Vec3.ZERO)) {
+            setDeltaMovement(Vec3.ZERO);
+        }
         if (!level().isClientSide() && tickCount % 40 == 0 && level().hasChunkAt(getSiloPos())) {
             if (!(level().getBlockEntity(getSiloPos()) instanceof GoldenLaunchSiloBlockEntity silo)
                     || !silo.hasTarget()

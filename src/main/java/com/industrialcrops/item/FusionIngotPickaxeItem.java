@@ -4,6 +4,9 @@ import com.industrialcrops.IndustrialCrops;
 import com.industrialcrops.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
@@ -112,6 +115,25 @@ public final class FusionIngotPickaxeItem extends PickaxeItem {
     public static void ensureEnchantments(ItemStack stack, Level level) {
         if (level.isClientSide) {
             return;
+        }
+
+        CompoundTag tag = stack.getTag();
+        if (tag != null && tag.contains("Enchantments", Tag.TAG_LIST)) {
+            ListTag enchantments = tag.getList("Enchantments", Tag.TAG_COMPOUND);
+            boolean hasSilk = false;
+            boolean hasFortune = false;
+            for (int i = 0; i < enchantments.size(); i++) {
+                CompoundTag entry = enchantments.getCompound(i);
+                String id = entry.getString("id");
+                if ("minecraft:silk_touch".equals(id) && entry.getInt("lvl") >= 1) {
+                    hasSilk = true;
+                } else if ("minecraft:fortune".equals(id) && entry.getInt("lvl") >= 3) {
+                    hasFortune = true;
+                }
+            }
+            if (hasSilk && hasFortune) {
+                return;
+            }
         }
 
         if (stack.getEnchantmentLevel(Enchantments.SILK_TOUCH) < 1) {

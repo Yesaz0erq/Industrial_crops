@@ -20,10 +20,16 @@ public abstract class BlockEntityRenderDispatcherMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private <E extends BlockEntity> void industrialcrops$keepReplicaShellTexture(
             E entity, float partialTick, PoseStack poseStack, MultiBufferSource buffers, CallbackInfo ci) {
-        Level level = entity.getLevel();
-        if (level != null && level.getBlockState(entity.getBlockPos())
-                .is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {
+        if (entity.getBlockState().is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {
             ci.cancel();
+            return;
+        }
+        if (com.industrialcrops.replication.UniversalReplicaData.isTrackedClientMirror(entity)) {
+            Level level = entity.getLevel();
+            if (level != null && level.getBlockState(entity.getBlockPos())
+                    .is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {
+                ci.cancel();
+            }
         }
     }
 }

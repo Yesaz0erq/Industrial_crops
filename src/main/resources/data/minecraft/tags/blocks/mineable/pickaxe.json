@@ -10,6 +10,7 @@
     "industrialcrops:crop_analysis_device",
     "industrialcrops:melon_modification_device",
     "industrialcrops:mixer",
+    "industrialcrops:iron_mixer",
     "industrialcrops:basic_storage_component",
     "industrialcrops:basic_control_device",
     "industrialcrops:basic_manipulation_device",
