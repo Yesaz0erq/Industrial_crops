@@ -24,6 +24,10 @@ public final class ApSlimeFarmScreen extends ApMachineScreen<ApSlimeFarmMenu> {
    private static final int TW = 256, TH = 128;
    private static final int VAT_X = 125, VAT_Y = 45, VAT_W = 92, VAT_H = 44;
    private static final int CYAN = 0xFF78FFF0;
+   private Item lastInputItem = Items.AIR;
+   private ItemStack lastInputStack = ItemStack.EMPTY;
+   private Item lastOutputItem = Items.AIR;
+   private ItemStack lastOutputStack = ItemStack.EMPTY;
 
    public ApSlimeFarmScreen(ApSlimeFarmMenu menu, Inventory inventory, Component title) {
       super(menu, inventory, title);
@@ -63,6 +67,7 @@ public final class ApSlimeFarmScreen extends ApMachineScreen<ApSlimeFarmMenu> {
       graphics.fill(x + 32, y + ApSlimeFarmMenu.ROW2_Y - 1, x + 33, y + ApSlimeFarmMenu.ROW2_Y + 17, ApGuiStyle.ACCENT);
       drawFlow(graphics, x + 13, y + ApSlimeFarmMenu.ROW1_Y - 1, t);
       ApGuiStyle.playerInventory(graphics, x + ApSlimeFarmMenu.SLOTS_X, y + 152, y + 210);
+      RenderSystem.disableBlend();
    }
 
    private Item firstInput() {
@@ -90,8 +95,16 @@ public final class ApSlimeFarmScreen extends ApMachineScreen<ApSlimeFarmMenu> {
       // Ore in, ingot out, with a chevron stream between them.
       Item input = firstInput();
       Item output = menu.lastProduct();
-      if (input != Items.AIR) graphics.renderItem(new ItemStack(input), x + 4, y + 13);
-      if (output != Items.AIR) graphics.renderItem(new ItemStack(output), x + VAT_W - 20, y + 13);
+      if (input != lastInputItem) {
+         lastInputItem = input;
+         lastInputStack = input == Items.AIR ? ItemStack.EMPTY : new ItemStack(input);
+      }
+      if (output != lastOutputItem) {
+         lastOutputItem = output;
+         lastOutputStack = output == Items.AIR ? ItemStack.EMPTY : new ItemStack(output);
+      }
+      if (!lastInputStack.isEmpty()) graphics.renderItem(lastInputStack, x + 4, y + 13);
+      if (!lastOutputStack.isEmpty()) graphics.renderItem(lastOutputStack, x + VAT_W - 20, y + 13);
       for (int dot = 0; dot < 5; dot++) {
          float travel = running ? (t * 0.9F + dot * 10.0F) % 50.0F : dot * 10.0F;
          int dx = x + 22 + (int) travel;

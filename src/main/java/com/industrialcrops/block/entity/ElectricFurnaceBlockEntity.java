@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.machine.PoweredMachineSupport;
@@ -6,6 +7,7 @@ import com.industrialcrops.machine.SpeedUpgradeHelper;
 import com.industrialcrops.machine.MachineInventoryHelper;
 import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.screen.ElectricFurnaceMenu;
+import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -18,6 +20,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
@@ -40,8 +43,15 @@ public final class ElectricFurnaceBlockEntity extends BlockEntity implements Men
     public static final int ENERGY_PER_BASE_TICK = 50;
     private static final int RECEIVE_RATE = PoweredMachineSupport.GOLD_INPUT;
 
+    private static final long RECIPE_REVALIDATE_TICKS = 100L;
+
     private final int[] progress = new int[CHANNELS];
-    private final TrackedEnergyStorage energy = new TrackedEnergyStorage();
+    @SuppressWarnings("unchecked")
+    private final RecipeManager.CachedCheck<SingleRecipeInput, SmeltingRecipe>[] quickChecks = new RecipeManager.CachedCheck[CHANNELS];
+    private final ItemStack[] cachedInputs = new ItemStack[CHANNELS];
+    private final ItemStack[] cachedResults = new ItemStack[CHANNELS];
+    private final long[] recipeCheckedTick = new long[CHANNELS];
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, RECEIVE_RATE, this::setChanged);
     private final ItemStackHandler inventory = new ItemStackHandler(UPGRADE_START + UPGRADE_COUNT) {
         @Override public boolean isItemValid(int slot, ItemStack stack) {
             if (slot >= UPGRADE_START) return SpeedUpgradeHelper.isSpeedUpgrade(stack);
@@ -70,6 +80,12 @@ public final class ElectricFurnaceBlockEntity extends BlockEntity implements Men
 
     public ElectricFurnaceBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.ELECTRIC_FURNACE.get(), pos, state);
+        for (int i = 0; i < CHANNELS; i++) {
+            quickChecks[i] = RecipeManager.createCheck(RecipeType.SMELTING);
+            cachedInputs[i] = ItemStack.EMPTY;
+            cachedResults[i] = ItemStack.EMPTY;
+            recipeCheckedTick[i] = Long.MIN_VALUE;
+        }
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, ElectricFurnaceBlockEntity furnace) {
@@ -79,8 +95,8 @@ public final class ElectricFurnaceBlockEntity extends BlockEntity implements Men
         boolean changed = false;
         boolean working = false;
         for (int channel = 0; channel < CHANNELS; channel++) {
-            RecipeResult recipe = furnace.recipe(channel);
-            if (recipe == null || !furnace.canOutput(channel, recipe.result())) {
+            ItemStack result = furnace.recipeResult(channel);
+            if (result == null || !furnace.canOutput(channel, result)) {
                 if (furnace.progress[channel] != 0) { furnace.progress[channel] = 0; changed = true; }
                 continue;
             }
@@ -93,7 +109,7 @@ public final class ElectricFurnaceBlockEntity extends BlockEntity implements Men
             changed = true;
             if (furnace.progress[channel] >= PROCESS_TICKS) {
                 furnace.inventory.extractItem(INPUT_START + channel, 1, false);
-                furnace.insertOutput(channel, recipe.result());
+                furnace.insertOutput(channel, result);
                 furnace.progress[channel] = 0;
             }
         }
@@ -102,17 +118,28 @@ public final class ElectricFurnaceBlockEntity extends BlockEntity implements Men
         if (state.getValue(lit) != working) level.setBlock(pos, state.setValue(lit, working), 3);
     }
 
-    private @Nullable RecipeResult recipe(int channel) {
+    private @Nullable ItemStack recipeResult(int channel) {
         if (level == null) return null;
         ItemStack input = inventory.getStackInSlot(INPUT_START + channel);
-        if (input.isEmpty()) return null;
+        if (input.isEmpty()) {
+            cachedInputs[channel] = ItemStack.EMPTY;
+            cachedResults[channel] = ItemStack.EMPTY;
+            recipeCheckedTick[channel] = Long.MIN_VALUE;
+            return null;
+        }
+        long now = level.getGameTime();
+        if (!cachedInputs[channel].isEmpty()
+                && ItemStack.isSameItemSameComponents(cachedInputs[channel], input)
+                && now - recipeCheckedTick[channel] < RECIPE_REVALIDATE_TICKS) {
+            return cachedResults[channel].isEmpty() ? null : cachedResults[channel];
+        }
+        cachedInputs[channel] = input.copyWithCount(1);
+        recipeCheckedTick[channel] = now;
         SingleRecipeInput recipeInput = new SingleRecipeInput(input);
-        RecipeHolder<SmeltingRecipe> holder = level.getRecipeManager()
-                .getRecipeFor(RecipeType.SMELTING, recipeInput, level, (RecipeHolder<SmeltingRecipe>) null)
-                .orElse(null);
-        if (holder == null) return null;
-        ItemStack result = holder.value().assemble(recipeInput, level.registryAccess());
-        return result.isEmpty() ? null : new RecipeResult(result);
+        RecipeHolder<SmeltingRecipe> holder = quickChecks[channel].getRecipeFor(recipeInput, level).orElse(null);
+        ItemStack result = holder == null ? ItemStack.EMPTY : holder.value().assemble(recipeInput, level.registryAccess());
+        cachedResults[channel] = result.isEmpty() ? ItemStack.EMPTY : result;
+        return cachedResults[channel].isEmpty() ? null : cachedResults[channel];
     }
 
     private boolean canOutput(int channel, ItemStack result) {
@@ -147,14 +174,8 @@ public final class ElectricFurnaceBlockEntity extends BlockEntity implements Men
         MachineInventoryHelper.ensureSize(inventory, UPGRADE_START + UPGRADE_COUNT);
         energy.setStored(tag.getInt("Energy")); int[] loaded = tag.getIntArray("Progress");
         System.arraycopy(loaded, 0, progress, 0, Math.min(progress.length, loaded.length));
-    }
-    private record RecipeResult(ItemStack result) { }
-    private final class TrackedEnergyStorage extends EnergyStorage {
-        private TrackedEnergyStorage() { super(ENERGY_CAPACITY, RECEIVE_RATE, 0); }
-        private void setStored(int value) { energy = Math.max(0, Math.min(capacity, value)); }
-        private void consume(int value) { energy = Math.max(0, energy - value); }
-        @Override public int receiveEnergy(int amount, boolean simulate) {
-            int accepted = super.receiveEnergy(amount, simulate); if (accepted > 0 && !simulate) setChanged(); return accepted;
-        }
+        Arrays.fill(cachedInputs, ItemStack.EMPTY);
+        Arrays.fill(cachedResults, ItemStack.EMPTY);
+        Arrays.fill(recipeCheckedTick, Long.MIN_VALUE);
     }
 }

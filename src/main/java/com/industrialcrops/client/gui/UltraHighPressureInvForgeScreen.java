@@ -3,7 +3,9 @@ package com.industrialcrops.client.gui;
 import com.industrialcrops.recipe.UltraHighPressureInvForgeRecipes;
 import com.industrialcrops.screen.UltraHighPressureInvForgeMenu;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,6 +40,7 @@ public final class UltraHighPressureInvForgeScreen extends IndustrialContainerSc
    private static final int OK = -7540070;
    private static final int MISSING = -34182;
    private static final int EMBER = -19878;
+   private final Map<UltraHighPressureInvForgeRecipes.Recipe, String> productNames = new IdentityHashMap<>();
    private int scroll;
 
    public UltraHighPressureInvForgeScreen(UltraHighPressureInvForgeMenu menu, Inventory inventory, Component title) {
@@ -45,6 +48,12 @@ public final class UltraHighPressureInvForgeScreen extends IndustrialContainerSc
       this.imageWidth = 300;
       this.imageHeight = 194;
       this.inventoryLabelY = 101;
+   }
+
+   @Override
+   protected void init() {
+      super.init();
+      this.productNames.clear();
    }
 
    private int recipeCount() {
@@ -79,9 +88,11 @@ public final class UltraHighPressureInvForgeScreen extends IndustrialContainerSc
       return ChatFormatting.stripFormatting(stack.getHoverName().getString());
    }
 
-   private static String product(UltraHighPressureInvForgeRecipes.Recipe recipe) {
-      ItemStack out = recipe.output();
-      return name(out) + (out.getCount() > 1 ? " ×" + out.getCount() : "");
+   private String product(UltraHighPressureInvForgeRecipes.Recipe recipe) {
+      return this.productNames.computeIfAbsent(recipe, r -> {
+         ItemStack out = r.output();
+         return name(out) + (out.getCount() > 1 ? " ×" + out.getCount() : "");
+      });
    }
 
    private void smallItem(GuiGraphics g, ItemStack stack, int x, int y, String label, int labelColor) {

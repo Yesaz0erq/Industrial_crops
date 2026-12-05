@@ -7,7 +7,6 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.phys.AABB;
 
 /** Draws the shared sky-blue volume outline around the locked impact block. */
 public final class TargetMarkerRenderer extends EntityRenderer<TargetMarkerEntity> {
@@ -28,7 +27,7 @@ public final class TargetMarkerRenderer extends EntityRenderer<TargetMarkerEntit
         WorldVolumeOutlineRenderer.renderBox(
                 poseStack,
                 buffer,
-                new AABB(0.0D, 0.0D, 0.0D, 1.0D, 1.0D, 1.0D),
+                0.0D, 0.0D, 0.0D, 1.0D, 1.0D, 1.0D,
                 WorldVolumeOutlineRenderer.Status.NORMAL
         );
         super.render(marker, entityYaw, partialTick, poseStack, buffer, packedLight);

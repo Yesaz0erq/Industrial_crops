@@ -23,6 +23,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class OreVeinDataCollectorMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    public static final int INPUT_X = 13, INPUT_Y = 23;
    public static final int OUTPUT_X = 13, OUTPUT_Y = 73;
    public static final int INVENTORY_Y = 140, HOTBAR_Y = 198;
@@ -132,6 +133,6 @@ public final class OreVeinDataCollectorMenu extends AbstractContainerMenu {
 
    @Override
    public boolean stillValid(Player player) {
-      return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.ORE_VEIN_DATA_COLLECTOR.get());
+      return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.ORE_VEIN_DATA_COLLECTOR.get());
    }
 }

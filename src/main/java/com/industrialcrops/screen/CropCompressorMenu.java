@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class CropCompressorMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private static final int INPUT_SLOT = CropCompressorBlockEntity.INPUT_SLOT;
     private static final int OUTPUT_SLOT = CropCompressorBlockEntity.OUTPUT_SLOT;
     public static final int UPGRADE_X=-58,UPGRADE_Y=24,UPGRADE_SPACING=18;
@@ -122,7 +123,7 @@ public final class CropCompressorMenu extends AbstractContainerMenu implements U
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.CROP_COMPRESSOR.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.CROP_COMPRESSOR.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

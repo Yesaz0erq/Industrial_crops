@@ -4,7 +4,9 @@ import com.industrialcrops.block.entity.OreVeinDataCollectorBlockEntity;
 import com.industrialcrops.screen.OreVeinDataCollectorMenu;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -12,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -33,6 +36,8 @@ public final class OreVeinDataCollectorScreen extends IndustrialContainerScreen<
    private static final int AMBER = 0xFFFFBE3C;
    private static final int VIOLET = 0xFFC08CFF;
    private static final int RED = 0xFFFF6B5E;
+   private static final ItemStack SLIME_BALL_ICON = new ItemStack(Items.SLIME_BALL);
+   private final Map<Item, ItemStack> iconCache = new IdentityHashMap<>();
 
    public OreVeinDataCollectorScreen(OreVeinDataCollectorMenu menu, Inventory inventory, Component title) {
       super(menu, inventory, title);
@@ -40,6 +45,10 @@ public final class OreVeinDataCollectorScreen extends IndustrialContainerScreen<
       imageHeight = 222;
       titleLabelY = 6;
       inventoryLabelY = OreVeinDataCollectorMenu.INVENTORY_Y - 12;
+   }
+
+   private ItemStack iconStack(Item item) {
+      return iconCache.computeIfAbsent(item, ItemStack::new);
    }
 
    private float time(float partialTick) {
@@ -66,7 +75,7 @@ public final class OreVeinDataCollectorScreen extends IndustrialContainerScreen<
       graphics.fill(x + OreVeinDataCollectorMenu.OUTPUT_X + 1, y + OreVeinDataCollectorMenu.OUTPUT_Y - 2,
          x + OreVeinDataCollectorMenu.OUTPUT_X + 15, y + OreVeinDataCollectorMenu.OUTPUT_Y - 1, VIOLET);
       if (menu.getSlot(0).getItem().isEmpty()) {
-         ghostItem(graphics, new ItemStack(Items.SLIME_BALL), x + OreVeinDataCollectorMenu.INPUT_X, y + OreVeinDataCollectorMenu.INPUT_Y);
+         ghostItem(graphics, SLIME_BALL_ICON, x + OreVeinDataCollectorMenu.INPUT_X, y + OreVeinDataCollectorMenu.INPUT_Y);
       }
       drawVial(graphics, x + VIAL_X, y + VIAL_Y, t);
 
@@ -79,6 +88,7 @@ public final class OreVeinDataCollectorScreen extends IndustrialContainerScreen<
 
       drawLedger(graphics, x, y, t);
       IndustrialGuiStyle.drawPlayerInventory(graphics, x, y, 8, OreVeinDataCollectorMenu.INVENTORY_Y, OreVeinDataCollectorMenu.HOTBAR_Y);
+      RenderSystem.disableBlend();
    }
 
    private void ghostItem(GuiGraphics graphics, ItemStack stack, int x, int y) {
@@ -178,7 +188,7 @@ public final class OreVeinDataCollectorScreen extends IndustrialContainerScreen<
          float bob = active ? Mth.sin(t * 0.2F) * 1.2F : 0.0F;
          graphics.pose().pushPose();
          graphics.pose().translate(0.0F, bob, 0.0F);
-         graphics.renderItem(new ItemStack(entries.get(scanned).icon()), rx + 9, ry + 9);
+         graphics.renderItem(iconStack(entries.get(scanned).icon()), rx + 9, ry + 9);
          graphics.pose().popPose();
       }
       // Ten-cell progress for the current 30-second scan.
@@ -264,7 +274,7 @@ public final class OreVeinDataCollectorScreen extends IndustrialContainerScreen<
          graphics.fill(cx, cy, cx + 18, cy + 18, 0xFF161D21);
          graphics.fill(cx + 1, cy + 1, cx + 17, cy + 17, 0xFF233036);
          if (index >= entries.size()) continue;
-         graphics.renderItem(new ItemStack(entries.get(index).icon()), cx + 1, cy + 1);
+         graphics.renderItem(iconStack(entries.get(index).icon()), cx + 1, cy + 1);
          graphics.pose().pushPose();
          graphics.pose().translate(0.0F, 0.0F, 210.0F);
          if (index < scanned) {

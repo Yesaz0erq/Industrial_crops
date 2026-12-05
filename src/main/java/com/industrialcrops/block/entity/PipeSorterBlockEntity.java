@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -118,17 +120,30 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
         return blacklist ? !matched : matched;
     }
 
+    private static final Direction[] DIRECTIONS = Direction.values();
+    @SuppressWarnings("unchecked")
+    private final @Nullable BlockCapabilityCache<IItemHandler, @Nullable Direction>[] neighborItemCaches = new BlockCapabilityCache[DIRECTIONS.length];
+
     private void distributeItems() {
         if (level == null) return;
+        int firstNonEmpty = -1;
+        for (int slot = 0; slot < buffer.getSlots(); slot++) {
+            if (!buffer.getStackInSlot(slot).isEmpty()) {
+                firstNonEmpty = slot;
+                break;
+            }
+        }
+        if (firstNonEmpty < 0) return;
         List<HandlerEndpoint> targets = collectTargets();
         if (targets.isEmpty()) return;
 
-        for (int slot = 0; slot < buffer.getSlots(); slot++) {
+        for (int slot = firstNonEmpty; slot < buffer.getSlots(); slot++) {
             ItemStack stored = buffer.getStackInSlot(slot);
             if (stored.isEmpty()) continue;
             int amount = Math.min(TRANSFER_RATE, stored.getCount());
+            ItemStack probe = stored.copyWithCount(amount);
             for (HandlerEndpoint target : targets) {
-                int accepted = getInsertableAmount(target.handler(), stored.copyWithCount(amount));
+                int accepted = getInsertableAmount(target.handler(), probe);
                 if (accepted <= 0) continue;
 
                 ItemStack extracted = buffer.extractItem(slot, accepted, false);
@@ -142,11 +157,23 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
     private List<HandlerEndpoint> collectTargets() {
         List<HandlerEndpoint> targets = new ArrayList<>();
         if (level == null) return targets;
-        for (Direction direction : Direction.values()) {
+        ServerLevel serverLevel = level instanceof ServerLevel sl ? sl : null;
+        for (Direction direction : DIRECTIONS) {
             BlockPos targetPos = worldPosition.relative(direction);
+            if (!level.hasChunkAt(targetPos)) continue;
             if (PipeTransferUtil.isPipe(level.getBlockState(targetPos))) continue;
-            IItemHandler handler = level.getCapability(
-                    Capabilities.ItemHandler.BLOCK, targetPos, direction.getOpposite());
+            IItemHandler handler;
+            if (serverLevel != null) {
+                int idx = direction.ordinal();
+                BlockCapabilityCache<IItemHandler, @Nullable Direction> cache = neighborItemCaches[idx];
+                if (cache == null) {
+                    cache = BlockCapabilityCache.create(Capabilities.ItemHandler.BLOCK, serverLevel, targetPos, direction.getOpposite());
+                    neighborItemCaches[idx] = cache;
+                }
+                handler = cache.getCapability();
+            } else {
+                handler = level.getCapability(Capabilities.ItemHandler.BLOCK, targetPos, direction.getOpposite());
+            }
             if (handler != null) targets.add(new HandlerEndpoint(targetPos, handler));
         }
         return targets;
@@ -154,7 +181,7 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
 
     private static int getInsertableAmount(IItemHandler handler, ItemStack stack) {
         int original = stack.getCount();
-        ItemStack remaining = stack.copy();
+        ItemStack remaining = stack;
         for (int slot = 0; slot < handler.getSlots() && !remaining.isEmpty(); slot++) {
             remaining = handler.insertItem(slot, remaining, true);
         }
@@ -171,10 +198,6 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
 
     private void setChangedAndUpdate() {
         setChanged();
-        if (level != null) {
-            BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
-        }
     }
 
     @Override
@@ -199,6 +222,18 @@ public final class PipeSorterBlockEntity extends BlockEntity implements MenuProv
 
     public ItemStackHandler getBuffer() {
         return buffer;
+    }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        PipeTransferUtil.topologyChanged();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        PipeTransferUtil.topologyChanged();
     }
 
     @Override

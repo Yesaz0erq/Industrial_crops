@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -32,7 +34,7 @@ public final class ApStructure {
    private static final int ALL_CATEGORIES = (1 << Category.values().length) - 1;
    private static final TagKey<Block> GREENHOUSE_GLASS = TagKey.create(
       Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("industrialcrops", "ap_greenhouse_glass"));
-   private static final Map<Key, Layout> CACHE = new LinkedHashMap<>(16, 0.75F, true);
+   private static final Map<Key, Layout> CACHE = new LinkedHashMap<>(64, 0.75F, true);
 
    private ApStructure() { }
 
@@ -44,7 +46,7 @@ public final class ApStructure {
          if (result == null) {
             result = new Layout(key);
             CACHE.put(key, result);
-            if (CACHE.size() > 16) CACHE.remove(CACHE.keySet().iterator().next());
+            if (CACHE.size() > 64) CACHE.remove(CACHE.keySet().iterator().next());
          }
          return result;
       }
@@ -66,7 +68,14 @@ public final class ApStructure {
 
       public boolean matches(Level level) {
          if (!level.hasChunkAt(pos)) return false;
-         BlockState state = level.getBlockState(pos);
+         return matchesLoaded(level);
+      }
+
+      boolean matchesLoaded(Level level) {
+         return matchesState(level, level.getBlockState(pos));
+      }
+
+      public boolean matchesState(Level level, BlockState state) {
          return switch (requirement) {
             case EXACT -> state.is(example.getBlock());
             case GLASS -> state.is(GREENHOUSE_GLASS);
@@ -101,24 +110,36 @@ public final class ApStructure {
    public static final class Layout {
       private final Type type;
       private final int tier, width, depth;
+      private final int halfWidthOffset;
       private final BlockPos controller;
       private final BlockPos planeOrigin;
+      private final int originX, originY, originZ;
       private final Direction facing, right, back;
+      private final int rightX, rightZ, backX, backZ;
       private final List<Part> parts;
       private final AABB bounds, workBounds;
+      private final int minChunkX, maxChunkX, minChunkZ, maxChunkZ;
 
       private Layout(Key key) {
          type = key.type(); tier = key.tier(); width = WIDTHS[tier]; depth = DEPTHS[tier];
+         halfWidthOffset = width / 2 - 1;
          controller = key.controller(); facing = key.facing();
          // The ranch controller sits on the fence beside the gate; animals remain at gate height.
          planeOrigin = type == Type.RANCH ? controller.below() : controller;
+         originX = planeOrigin.getX(); originY = planeOrigin.getY(); originZ = planeOrigin.getZ();
          right = facing.getClockWise(); back = facing.getOpposite();
+         rightX = right.getStepX(); rightZ = right.getStepZ();
+         backX = back.getStepX(); backZ = back.getStepZ();
          Builder builder = new Builder(this);
          if (type == Type.FARM) builder.farm(); else if (type == Type.RANCH) builder.ranch(); else builder.slimeFarm();
          parts = List.copyOf(builder.parts.values());
          bounds = type == Type.SLIME ? box(0, -1, 0, width - 1, 2, depth - 1)
             : box(0, 0, 0, width - 1, type == Type.FARM ? 6 : 3, depth - 1);
          workBounds = box(1, 0, 1, width - 2, type == Type.FARM ? 0 : (type == Type.SLIME ? 1 : 2), depth - 2);
+         minChunkX = ((int)Math.floor(bounds.minX)) >> 4;
+         maxChunkX = ((int)Math.ceil(bounds.maxX) - 1) >> 4;
+         minChunkZ = ((int)Math.floor(bounds.minZ)) >> 4;
+         maxChunkZ = ((int)Math.ceil(bounds.maxZ) - 1) >> 4;
       }
 
       public Type type() { return type; }
@@ -134,7 +155,22 @@ public final class ApStructure {
 
       /** u = right, v = back, h = height above the planting / animal plane. */
       public BlockPos pos(int u, int h, int v) {
-         return planeOrigin.relative(right, u - (width / 2 - 1)).relative(back, v).above(h);
+         int du = u - halfWidthOffset;
+         return new BlockPos(originX + du * rightX + v * backX, originY + h, originZ + du * rightZ + v * backZ);
+      }
+
+      public BlockPos.MutableBlockPos setPos(BlockPos.MutableBlockPos target, int u, int h, int v) {
+         int du = u - halfWidthOffset;
+         return target.set(originX + du * rightX + v * backX, originY + h, originZ + du * rightZ + v * backZ);
+      }
+
+      public boolean allChunksLoaded(Level level) {
+         for (int x = minChunkX; x <= maxChunkX; x++) {
+            for (int z = minChunkZ; z <= maxChunkZ; z++) {
+               if (!level.hasChunk(x, z)) return false;
+            }
+         }
+         return true;
       }
 
       public boolean containsWorkPos(BlockPos pos) {
@@ -148,45 +184,65 @@ public final class ApStructure {
       }
 
       public Status check(Level level) {
+         return check(level, null, null);
+      }
+
+      public Status check(Level level, @Nullable BlockPos cachedWater, @Nullable Consumer<@Nullable BlockPos> onWaterFound) {
          // Availability is checked before reading blocks: validation never requests neighbouring chunks.
-         int firstX = ((int)Math.floor(bounds.minX)) >> 4, lastX = ((int)Math.ceil(bounds.maxX) - 1) >> 4;
-         int firstZ = ((int)Math.floor(bounds.minZ)) >> 4, lastZ = ((int)Math.ceil(bounds.maxZ) - 1) >> 4;
-         for (int x = firstX; x <= lastX; x++) {
-            for (int z = firstZ; z <= lastZ; z++) {
-               if (!level.hasChunkAt(new BlockPos(x << 4, controller.getY(), z << 4)))
-                  return Status.empty(type, tier);
-            }
-         }
+         if (!allChunksLoaded(level)) return Status.empty(type, tier);
          int mask = ALL_CATEGORIES;
          for (Part part : parts) {
             int bit = 1 << part.category().ordinal();
             // Stop reading a failed category until the next one-second controller check.
-            if ((mask & bit) != 0 && !part.matches(level)) mask &= ~bit;
+            if ((mask & bit) != 0 && !part.matchesLoaded(level)) mask &= ~bit;
          }
          // The slime pen is a dry enclosure; only the farm and ranch need a water source.
-         if (type != Type.SLIME && !hasSourceWater(level)) mask &= ~(1 << Category.WATER.ordinal());
+         if (type != Type.SLIME) {
+            BlockPos water = findSourceWater(level, cachedWater, Set.of());
+            if (onWaterFound != null) onWaterFound.accept(water);
+            if (water == null) mask &= ~(1 << Category.WATER.ordinal());
+         }
          return new Status(mask, tier, true, type == Type.RANCH, type == Type.SLIME);
       }
 
       /** One source anywhere in the footprint, from natural soil level through the roof, is enough. */
-      public boolean hasSourceWater(Level level) { return hasSourceWater(level, Set.of()); }
+      public boolean hasSourceWater(Level level) { return findSourceWater(level, null, Set.of()) != null; }
 
       boolean hasSourceWater(Level level, Set<BlockPos> changing) {
-         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+         return findSourceWater(level, null, changing) != null;
+      }
+
+      private @Nullable BlockPos findSourceWater(Level level, @Nullable BlockPos cachedWater, Set<BlockPos> changing) {
          int top = type == Type.FARM ? 6 : (type == Type.SLIME ? 2 : 3);
+         if (cachedWater != null
+               && cachedWater.getX() >= bounds.minX && cachedWater.getX() < bounds.maxX
+               && cachedWater.getZ() >= bounds.minZ && cachedWater.getZ() < bounds.maxZ
+               && cachedWater.getY() >= originY - 1 && cachedWater.getY() <= originY + top
+               && level.hasChunk(cachedWater.getX() >> 4, cachedWater.getZ() >> 4)
+               && !changing.contains(cachedWater)) {
+            var fluid = level.getFluidState(cachedWater);
+            if (fluid.is(FluidTags.WATER) && fluid.isSource()) return cachedWater;
+         }
+         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
          for (int u = 0; u < width; u++) {
+            int du = u - halfWidthOffset;
+            int baseX = originX + du * rightX;
+            int baseZ = originZ + du * rightZ;
             for (int v = 0; v < depth; v++) {
-               BlockPos column = pos(u, 0, v);
+               int x = baseX + v * backX;
+               int z = baseZ + v * backZ;
                // The renderer can also query this helper; never request an unloaded neighbouring chunk.
-               if (!level.hasChunkAt(column)) continue;
+               if (!level.hasChunk(x >> 4, z >> 4)) continue;
                for (int h = -1; h <= top; h++) {
-                  cursor.set(column.getX(), column.getY() + h, column.getZ());
+                  cursor.set(x, originY + h, z);
                   var fluid = level.getFluidState(cursor);
-                  if (fluid.is(FluidTags.WATER) && fluid.isSource() && !changing.contains(cursor)) return true;
+                  if (fluid.is(FluidTags.WATER) && fluid.isSource() && !changing.contains(cursor)) {
+                     return cursor.immutable();
+                  }
                }
             }
          }
-         return false;
+         return null;
       }
    }
 

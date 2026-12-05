@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class SuperCompressorMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int INPUT_X = 26, INPUT_Y = 35;
     public static final int OUTPUT_X = 134, OUTPUT_Y = 35;
     public static final int UPGRADE_X = -58, UPGRADE_Y = 24;
@@ -160,7 +161,7 @@ public final class SuperCompressorMenu extends AbstractContainerMenu implements 
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.SUPER_COMPRESSOR.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.SUPER_COMPRESSOR.get());
     }
 
     private static SuperCompressorBlockEntity readBlockEntity(Inventory inventory, RegistryFriendlyByteBuf buffer) {

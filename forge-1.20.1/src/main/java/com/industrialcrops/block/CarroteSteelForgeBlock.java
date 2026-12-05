@@ -59,6 +59,7 @@ public final class CarroteSteelForgeBlock extends BaseEntityBlock {
     }
     @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return (tickerLevel, tickerPos, tickerState, entity) -> {
             if (entity instanceof CarroteSteelForgeBlockEntity forge) {
                 CarroteSteelForgeBlockEntity.tick(tickerLevel, tickerPos, tickerState, forge);

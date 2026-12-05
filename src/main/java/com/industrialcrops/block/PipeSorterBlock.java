@@ -38,6 +38,7 @@ public final class PipeSorterBlock extends TransportPipeBlock {
     @Override
     public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return createTickerHelper(type, ModBlockEntities.PIPE_SORTER.get(), PipeSorterBlockEntity::tick);
     }
 

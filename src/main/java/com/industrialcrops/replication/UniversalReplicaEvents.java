@@ -21,9 +21,9 @@ public final class UniversalReplicaEvents {
     @SubscribeEvent
     public static void onChunkSent(ChunkWatchEvent.Sent event) {
         for (BlockEntity entity : event.getChunk().getBlockEntities().values()) {
-            if (event.getLevel().getBlockState(entity.getBlockPos())
-                    .is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())
-                    && UniversalReplicaData.isReplica(entity)) {
+            if (UniversalReplicaData.isReplica(entity)
+                    && event.getChunk().getBlockState(entity.getBlockPos())
+                            .is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {
                 PacketDistributor.sendToPlayer(
                         event.getPlayer(),
                         UniversalReplicaSyncPayload.of(entity, event.getLevel())
@@ -38,7 +38,7 @@ public final class UniversalReplicaEvents {
                 || !(event.getChunk() instanceof LevelChunk chunk)) {
             return;
         }
-        for (BlockEntity entity : java.util.List.copyOf(chunk.getBlockEntities().values())) {
+        for (BlockEntity entity : chunk.getBlockEntities().values()) {
             if (!UniversalReplicaData.hasUnvalidatedReplicaMarker(entity)
                     || !chunk.getBlockState(entity.getBlockPos())
                             .is(com.industrialcrops.registry.CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {

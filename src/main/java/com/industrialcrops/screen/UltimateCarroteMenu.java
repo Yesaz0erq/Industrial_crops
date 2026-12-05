@@ -26,6 +26,8 @@ public final class UltimateCarroteMenu extends AbstractContainerMenu {
     private int layoutRows = -1;
     private int visibleRowLimit = 6;
     private boolean loading;
+    private net.minecraft.world.item.component.CustomData lastSyncedData;
+    private boolean hasSynced;
 
     public UltimateCarroteMenu(int id, Inventory inventory, RegistryFriendlyByteBuf data) {
         this(id, inventory, data.readVarInt());
@@ -103,7 +105,7 @@ public final class UltimateCarroteMenu extends AbstractContainerMenu {
     @Override public void clicked(int slot, int button, ClickType type, Player player) {
         if (!stillValid(player)) return;
         if (type == ClickType.SWAP && button == bagSlot) return;
-        if (!player.level().isClientSide) reload();
+        if (!player.level().isClientSide) syncFromBagIfChanged();
         super.clicked(slot, button, type, player);
         if (!player.level().isClientSide) compact();
         layout();
@@ -143,14 +145,21 @@ public final class UltimateCarroteMenu extends AbstractContainerMenu {
     }
 
     @Override public void broadcastChanges() {
-        if (!inventory.player.level().isClientSide && stillValid(inventory.player)) reload();
+        if (!inventory.player.level().isClientSide && stillValid(inventory.player)) syncFromBagIfChanged();
         layout();
         super.broadcastChanges();
+    }
+
+    private void syncFromBagIfChanged() {
+        net.minecraft.world.item.component.CustomData current = bag.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        if (!hasSynced || current != lastSyncedData) reload();
     }
 
     private void reload() {
         stored = new ArrayList<>(UltimateCarroteStorage.contents(bag, inventory.player.registryAccess()));
         totalRows = UltimateCarroteStorage.rows(stored);
+        lastSyncedData = bag.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        hasSynced = true;
         loadPage();
     }
 
@@ -170,6 +179,8 @@ public final class UltimateCarroteMenu extends AbstractContainerMenu {
     private void persist() {
         UltimateCarroteStorage.save(bag, stored, inventory.player.registryAccess());
         totalRows = UltimateCarroteStorage.rows(stored);
+        lastSyncedData = bag.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        hasSynced = true;
         inventory.setChanged();
     }
 

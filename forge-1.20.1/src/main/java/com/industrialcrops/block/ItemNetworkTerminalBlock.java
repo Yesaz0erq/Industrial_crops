@@ -28,7 +28,7 @@ public final class ItemNetworkTerminalBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING=HorizontalDirectionalBlock.FACING;
     public ItemNetworkTerminalBlock(Properties p){super(p);registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH));}
 @Override public BlockEntity newBlockEntity(BlockPos p,BlockState s){return new ItemNetworkTerminalBlockEntity(p,s);}
-    @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){return t==ModBlockEntities.ITEM_NETWORK_TERMINAL.get()?(level,pos,state,be)->ItemNetworkTerminalBlockEntity.tick(level,pos,state,(ItemNetworkTerminalBlockEntity)be):null;}
+    @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){return null;}
     @Override public RenderShape getRenderShape(BlockState s){return RenderShape.MODEL;}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     @Override public InteractionResult use(BlockState s,Level l,BlockPos p,Player player, InteractionHand hand, BlockHitResult h){if(!l.isClientSide()&&l.getBlockEntity(p) instanceof ItemNetworkTerminalBlockEntity be)net.minecraftforge.network.NetworkHooks.openScreen((net.minecraft.server.level.ServerPlayer) player,be,b->b.writeBlockPos(p));return InteractionResult.sidedSuccess(l.isClientSide());}

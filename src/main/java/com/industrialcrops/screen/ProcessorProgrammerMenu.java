@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class ProcessorProgrammerMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int UPGRADE_X=-58,UPGRADE_Y=24,UPGRADE_SPACING=18;
     private static final int PLAYER_START = ProcessorProgrammerBlockEntity.SLOT_COUNT + 4;
     private static final int PLAYER_END = PLAYER_START + 36;
@@ -98,7 +99,7 @@ public final class ProcessorProgrammerMenu extends AbstractContainerMenu impleme
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.PROCESSOR_PROGRAMMER.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.PROCESSOR_PROGRAMMER.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

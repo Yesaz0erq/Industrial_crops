@@ -32,6 +32,11 @@ public final class ProcessorProgrammerBlockEntity extends BlockEntity implements
 
     private boolean crafting;
     private int progress;
+    private boolean recipeDirty = true;
+    private @Nullable ManipulatorRecipeDisplay cachedRecipe;
+    private final int[] cachedConsumption = new int[INPUT_SLOT_COUNT];
+    private final int[] scratchAvailable = new int[INPUT_SLOT_COUNT];
+    private final int[] scratchConsumption = new int[INPUT_SLOT_COUNT];
     private final ItemStackHandler inventory = new ItemStackHandler(SLOT_COUNT + UPGRADE_SLOT_COUNT) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
@@ -41,7 +46,10 @@ public final class ProcessorProgrammerBlockEntity extends BlockEntity implements
 
         @Override
         protected void onContentsChanged(int slot) {
-            setChangedAndSync();
+            if (slot < SLOT_COUNT) {
+                recipeDirty = true;
+            }
+            setChanged();
         }
     };
 
@@ -75,61 +83,89 @@ public final class ProcessorProgrammerBlockEntity extends BlockEntity implements
         if (crafting) {
             return;
         }
-        for (ManipulatorRecipeDisplay recipe : ProcessorProgrammingRecipes.all()) {
-            int[] consumption = ingredientConsumption(recipe);
-            if (consumption != null && canAcceptOutput(recipe.output())) {
-                progress += SpeedUpgradeHelper.progressStep(inventory, UPGRADE_SLOT_START, UPGRADE_SLOT_COUNT, MAX_PROGRESS);
-                if (progress < MAX_PROGRESS) {
-                    setChangedAndSync();
-                    return;
-                }
-                crafting = true;
-                try {
-                    consumeIngredients(consumption);
-                    ItemStack output = inventory.getStackInSlot(OUTPUT_SLOT);
-                    if (output.isEmpty()) {
-                        inventory.setStackInSlot(OUTPUT_SLOT, recipe.output().copy());
-                    } else {
-                        output.grow(recipe.output().getCount());
-                        inventory.setStackInSlot(OUTPUT_SLOT, output);
-                    }
-                    progress = 0;
-                    setChangedAndSync();
-                } finally {
-                    crafting = false;
-                }
+        if (recipeDirty) {
+            refreshCachedRecipe();
+        }
+        ManipulatorRecipeDisplay recipe = cachedRecipe;
+        if (recipe != null) {
+            progress += SpeedUpgradeHelper.progressStep(inventory, UPGRADE_SLOT_START, UPGRADE_SLOT_COUNT, MAX_PROGRESS);
+            if (progress < MAX_PROGRESS) {
+                setChanged();
                 return;
             }
+            crafting = true;
+            try {
+                consumeIngredients(cachedConsumption);
+                ItemStack output = inventory.getStackInSlot(OUTPUT_SLOT);
+                if (output.isEmpty()) {
+                    inventory.setStackInSlot(OUTPUT_SLOT, recipe.output().copy());
+                } else {
+                    output.grow(recipe.output().getCount());
+                    inventory.setStackInSlot(OUTPUT_SLOT, output);
+                }
+                progress = 0;
+                recipeDirty = true;
+                setChanged();
+            } finally {
+                crafting = false;
+            }
+            return;
         }
         if (progress != 0) {
             progress = 0;
-            setChangedAndSync();
+            setChanged();
+        }
+    }
+
+    private void refreshCachedRecipe() {
+        recipeDirty = false;
+        cachedRecipe = null;
+        boolean hasInput = false;
+        for (int slot = 0; slot < INPUT_SLOT_COUNT; slot++) {
+            if (!inventory.getStackInSlot(slot).isEmpty()) {
+                hasInput = true;
+                break;
+            }
+        }
+        if (!hasInput) {
+            return;
+        }
+        var recipes = ProcessorProgrammingRecipes.all();
+        for (int i = 0, size = recipes.size(); i < size; i++) {
+            ManipulatorRecipeDisplay recipe = recipes.get(i);
+            if (canAcceptOutput(recipe.output()) && fillIngredientConsumption(recipe)) {
+                cachedRecipe = recipe;
+                System.arraycopy(scratchConsumption, 0, cachedConsumption, 0, INPUT_SLOT_COUNT);
+                return;
+            }
         }
     }
 
     /** Reserve each input once, then consume that exact successful allocation. */
-    private int[] ingredientConsumption(ManipulatorRecipeDisplay recipe) {
-        int[] available = new int[INPUT_SLOT_COUNT];
-        int[] consumption = new int[INPUT_SLOT_COUNT];
+    private boolean fillIngredientConsumption(ManipulatorRecipeDisplay recipe) {
         for (int slot = 0; slot < INPUT_SLOT_COUNT; slot++) {
-            available[slot] = inventory.getStackInSlot(slot).getCount();
+            scratchAvailable[slot] = inventory.getStackInSlot(slot).getCount();
+            scratchConsumption[slot] = 0;
         }
-        for (ManipulatorIngredient ingredient : recipe.ingredients()) {
+        var ingredients = recipe.ingredients();
+        for (int i = 0, size = ingredients.size(); i < size; i++) {
+            ManipulatorIngredient ingredient = ingredients.get(i);
             int remaining = ingredient.count();
             for (int slot = 0; slot < INPUT_SLOT_COUNT && remaining > 0; slot++) {
+                if (scratchAvailable[slot] <= 0) continue;
                 ItemStack stack = inventory.getStackInSlot(slot);
                 if (matches(stack, ingredient)) {
-                    int reserved = Math.min(remaining, available[slot]);
-                    available[slot] -= reserved;
-                    consumption[slot] += reserved;
+                    int reserved = Math.min(remaining, scratchAvailable[slot]);
+                    scratchAvailable[slot] -= reserved;
+                    scratchConsumption[slot] += reserved;
                     remaining -= reserved;
                 }
             }
             if (remaining > 0) {
-                return null;
+                return false;
             }
         }
-        return consumption;
+        return true;
     }
 
     private void consumeIngredients(int[] consumption) {
@@ -147,16 +183,14 @@ public final class ProcessorProgrammerBlockEntity extends BlockEntity implements
     }
 
     private static boolean matches(ItemStack stack, ManipulatorIngredient ingredient) {
-        return !stack.isEmpty() && ingredient.acceptedStacks().stream()
-                .anyMatch(accepted -> ItemStack.isSameItemSameComponents(stack, accepted));
-    }
-
-    private void setChangedAndSync() {
-        setChanged();
-        if (level != null) {
-            BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
+        if (stack.isEmpty()) return false;
+        var accepted = ingredient.acceptedStacks();
+        for (int i = 0, size = accepted.size(); i < size; i++) {
+            if (ItemStack.isSameItemSameComponents(stack, accepted.get(i))) {
+                return true;
+            }
         }
+        return false;
     }
 
     @Override
@@ -174,6 +208,8 @@ public final class ProcessorProgrammerBlockEntity extends BlockEntity implements
             MachineInventoryHelper.ensureSize(inventory, SLOT_COUNT + UPGRADE_SLOT_COUNT);
         }
         progress = tag.getInt("Progress");
+        recipeDirty = true;
+        cachedRecipe = null;
     }
 
     @Override

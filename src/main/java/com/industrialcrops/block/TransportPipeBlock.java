@@ -66,7 +66,7 @@ public class TransportPipeBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return type == ModBlockEntities.TRANSPORT_PIPE.get() && PipeTransferUtil.isOutputPipe(state)
+        return !level.isClientSide() && type == ModBlockEntities.TRANSPORT_PIPE.get() && PipeTransferUtil.isOutputPipe(state)
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) -> TransportPipeBlockEntity.tick(tickerLevel, tickerPos, tickerState, (TransportPipeBlockEntity) blockEntity)
                 : null;
     }

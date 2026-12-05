@@ -11,11 +11,15 @@ public final class CarroteQuality {
 
     private CarroteQuality() {}
 
+    @SuppressWarnings("deprecation")
     public static CropQuality get(ItemStack stack) {
+        int defaultQuality = CarroteCuriosItems.defaultQuality(stack.getItem());
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-        return CropQuality.byTier(data == null || !data.copyTag().contains(TAG)
-                ? CarroteCuriosItems.defaultQuality(stack.getItem())
-                : Math.max(CarroteCuriosItems.defaultQuality(stack.getItem()), data.copyTag().getInt(TAG)));
+        if (data == null) return CropQuality.byTier(defaultQuality);
+        var tag = data.getUnsafe();
+        return CropQuality.byTier(!tag.contains(TAG)
+                ? defaultQuality
+                : Math.max(defaultQuality, tag.getInt(TAG)));
     }
 
     public static void set(ItemStack stack, CropQuality quality) {

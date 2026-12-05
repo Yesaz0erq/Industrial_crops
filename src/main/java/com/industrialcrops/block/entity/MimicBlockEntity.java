@@ -19,6 +19,16 @@ import java.util.UUID;
 
 public final class MimicBlockEntity extends BlockEntity {
     private static final int TRANSFORM_TICKS = 100;
+    private static final Component WAITING_MESSAGE = Component.translatable("message.industrialcrops.mimic_block.waiting");
+    private static final Component COMPLETE_MESSAGE = Component.translatable("message.industrialcrops.mimic_block.complete");
+    private static final String[] PROGRESS_BARS = new String[11];
+
+    static {
+        for (int i = 0; i <= 10; i++) {
+            PROGRESS_BARS[i] = "■".repeat(i) + "□".repeat(10 - i);
+        }
+    }
+
     private int progress;
     private UUID owner;
     private BlockState lastTarget;
@@ -37,10 +47,15 @@ public final class MimicBlockEntity extends BlockEntity {
             return;
         }
         BlockPos targetPos = MimicBlock.targetPosition(pos, state.getValue(MimicBlock.FACING));
+        if (!level.hasChunkAt(targetPos)) {
+            return;
+        }
         if (!MimicBlock.canMimic(level, targetPos)) {
+            boolean wasActive = entity.progress != 0 || entity.lastTarget != null;
             entity.resetProgress();
-            entity.showStatus(serverLevel,
-                    Component.translatable("message.industrialcrops.mimic_block.waiting"));
+            if (wasActive || ((level.getGameTime() + (pos.asLong() & 0x7FFF_FFFFL)) % 20L == 0L)) {
+                entity.showStatus(serverLevel, WAITING_MESSAGE);
+            }
             return;
         }
         BlockState targetState = level.getBlockState(targetPos);
@@ -54,16 +69,14 @@ public final class MimicBlockEntity extends BlockEntity {
         if (entity.progress % 2 == 0 && entity.progress < TRANSFORM_TICKS) {
             int percent = entity.progress * 100 / TRANSFORM_TICKS;
             int filled = Math.min(10, entity.progress * 10 / TRANSFORM_TICKS);
-            String bar = "■".repeat(filled) + "□".repeat(10 - filled);
             entity.showStatus(serverLevel,
-                    Component.translatable("message.industrialcrops.mimic_block.progress", bar, percent));
+                    Component.translatable("message.industrialcrops.mimic_block.progress", PROGRESS_BARS[filled], percent));
         }
         if (entity.progress < TRANSFORM_TICKS) {
             return;
         }
 
-        entity.showStatus(serverLevel,
-                Component.translatable("message.industrialcrops.mimic_block.complete"));
+        entity.showStatus(serverLevel, COMPLETE_MESSAGE);
         serverLevel.sendParticles(ParticleTypes.END_ROD,
                 pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
                 36, 0.45D, 0.45D, 0.45D, 0.06D);
@@ -85,14 +98,13 @@ public final class MimicBlockEntity extends BlockEntity {
 
     private void showStatus(ServerLevel level, Component message) {
         Player player = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
+        double cx = worldPosition.getX() + 0.5D;
+        double cy = worldPosition.getY() + 0.5D;
+        double cz = worldPosition.getZ() + 0.5D;
         if (!(player instanceof ServerPlayer serverPlayer)
                 || serverPlayer.level() != level
-                || serverPlayer.distanceToSqr(worldPosition.getCenter()) > 1024.0D) {
-            player = level.getNearestPlayer(
-                    worldPosition.getX() + 0.5D,
-                    worldPosition.getY() + 0.5D,
-                    worldPosition.getZ() + 0.5D,
-                    32.0D, false);
+                || serverPlayer.distanceToSqr(cx, cy, cz) > 1024.0D) {
+            player = level.getNearestPlayer(cx, cy, cz, 32.0D, false);
         }
         if (player != null) {
             player.displayClientMessage(message, true);

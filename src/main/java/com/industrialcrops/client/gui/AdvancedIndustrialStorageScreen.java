@@ -28,6 +28,8 @@ public final class AdvancedIndustrialStorageScreen extends IndustrialContainerSc
 
     private EditBox searchBox;
     private boolean draggingScrollbar;
+    private int lastSentOffset = -1;
+    private String lastSentQuery = "";
     private Button cellSlotsTab;
     private boolean cellSlotsOpen;
 
@@ -54,7 +56,14 @@ public final class AdvancedIndustrialStorageScreen extends IndustrialContainerSc
         searchBox.setMaxLength(64);
         searchBox.setTextColor(IndustrialGuiStyle.TEXT);
         searchBox.setTextColorUneditable(IndustrialGuiStyle.MUTED_TEXT);
-        searchBox.setResponder(value -> PacketDistributor.sendToServer(new StorageSearchPayload(value)));
+        searchBox.setResponder(value -> {
+            String normalized = value == null ? "" : value.strip().toLowerCase(java.util.Locale.ROOT);
+            if (normalized.length() > 64) normalized = normalized.substring(0, 64);
+            if (normalized.equals(lastSentQuery)) return;
+            lastSentQuery = normalized;
+            lastSentOffset = 0;
+            PacketDistributor.sendToServer(new StorageSearchPayload(normalized));
+        });
         cellSlotsTab = addRenderableWidget(Button.builder(Component.empty(), ignored -> {
                     cellSlotsOpen = !cellSlotsOpen;
                     menu.setCellSlotsVisible(cellSlotsOpen);
@@ -197,6 +206,7 @@ public final class AdvancedIndustrialStorageScreen extends IndustrialContainerSc
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         boolean handled = draggingScrollbar;
         draggingScrollbar = false;
+        lastSentOffset = -1;
         return handled || super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -237,7 +247,15 @@ public final class AdvancedIndustrialStorageScreen extends IndustrialContainerSc
     private void setOffset(int offset) {
         if (minecraft == null || minecraft.gameMode == null) return;
         int target = Math.max(0, Math.min(menu.getScrollPositions() - 1, offset));
+        if (target == lastSentOffset || (lastSentOffset < 0 && target == menu.getScrollRow())) return;
+        lastSentOffset = target;
         minecraft.gameMode.handleInventoryButtonClick(
                 menu.containerId, AdvancedIndustrialStorageMenu.BUTTON_SET_SCROLL_ROW_BASE + target);
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (!draggingScrollbar) lastSentOffset = -1;
     }
 }

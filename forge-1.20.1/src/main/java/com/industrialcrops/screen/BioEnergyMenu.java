@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 public final class BioEnergyMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    public static final int UPGRADE_X = -58;
    public static final int UPGRADE_Y = 24;
    public static final int UPGRADE_SPACING = 18;
@@ -109,9 +110,11 @@ public final class BioEnergyMenu extends AbstractContainerMenu implements Upgrad
       return REACTOR_LANE_Y + lane / REACTOR_LANE_COLUMNS * REACTOR_LANE_PITCH_Y;
    }
 
+   private static final BioEnergyMachineBlockEntity.Kind[] KINDS = BioEnergyMachineBlockEntity.Kind.values();
+
    public BioEnergyMachineBlockEntity.Kind kind() {
-      int ordinal = Math.max(0, Math.min(BioEnergyMachineBlockEntity.Kind.values().length - 1, this.data.get(10)));
-      return BioEnergyMachineBlockEntity.Kind.values()[ordinal];
+      int ordinal = Math.max(0, Math.min(KINDS.length - 1, this.data.get(10)));
+      return KINDS[ordinal];
    }
    public boolean isReactor() {
       return this.blockEntity.isReactor();
@@ -245,7 +248,7 @@ public final class BioEnergyMenu extends AbstractContainerMenu implements Upgrad
       } else {
          expected = (Block)ModBlocks.RESIDUE_INCINERATOR.get();
       }
-      return stillValid(ContainerLevelAccess.create(player.level(), this.pos), player, expected);
+      return stillValid(this.levelAccess.get(player.level(), this.pos), player, expected);
    }
    public boolean clickMenuButton(Player player, int id) {
       if (this.blockEntity.getKind() != BioEnergyMachineBlockEntity.Kind.BATTERY) {

@@ -18,9 +18,10 @@ public record StorageSearchPayload(String query) implements CustomPacketPayload 
     public static void handle(StorageSearchPayload payload, IPayloadContext context) {
         String query = payload.query == null ? "" : payload.query.strip().toLowerCase(java.util.Locale.ROOT);
         if (query.length() > 64) query = query.substring(0, 64);
-        if (context.player().containerMenu instanceof AdvancedIndustrialStorageMenu menu) menu.setSearchQuery(query);
-        else if (context.player().containerMenu instanceof ItemNetworkTerminalMenu menu) menu.setSearchQuery(query);
-        else if (context.player().containerMenu instanceof MatterMachineMenu menu) menu.setSearchQuery(query);
+        var player = context.player();
+        if (player.containerMenu instanceof AdvancedIndustrialStorageMenu menu && menu.stillValid(player)) menu.setSearchQuery(query);
+        else if (player.containerMenu instanceof ItemNetworkTerminalMenu menu && menu.stillValid(player)) menu.setSearchQuery(query);
+        else if (player.containerMenu instanceof MatterMachineMenu menu && menu.stillValid(player)) menu.setSearchQuery(query);
     }
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

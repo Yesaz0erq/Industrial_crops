@@ -20,6 +20,7 @@ import com.industrialcrops.screen.GoldPlasmaExtractorMenu;
 import com.industrialcrops.screen.GoldenLaunchSiloMenu;
 import com.industrialcrops.screen.GourdModificationDeviceMenu;
 import com.industrialcrops.screen.IncubatorMenu;
+import com.industrialcrops.screen.IronMixerMenu;
 import com.industrialcrops.screen.ItemNetworkTerminalMenu;
 import com.industrialcrops.screen.LaunchSiteMenu;
 import com.industrialcrops.screen.MatterMachineMenu;
@@ -43,6 +44,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class ModMenus {
    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, "industrialcrops");
+   public static final DeferredHolder<MenuType<?>, MenuType<IronMixerMenu>> IRON_MIXER = MENUS.register(
+      "iron_mixer", () -> new MenuType<>(IronMixerMenu::new, FeatureFlags.DEFAULT_FLAGS)
+   );
    public static final DeferredHolder<MenuType<?>, MenuType<CrystalSteelWorkbenchMenu>> CRYSTAL_STEEL_WORKBENCH = MENUS.register(
       "crystal_steel_workbench", () -> IMenuTypeExtension.create(CrystalSteelWorkbenchMenu::new)
    );

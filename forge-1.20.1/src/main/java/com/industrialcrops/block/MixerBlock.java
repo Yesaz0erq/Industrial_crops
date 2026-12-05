@@ -2,6 +2,8 @@ package com.industrialcrops.block;
 
 import com.industrialcrops.block.entity.MixerBlockEntity;
 import com.industrialcrops.registry.ModBlockEntities;
+import com.industrialcrops.registry.ModBlocks;
+import com.industrialcrops.screen.IronMixerMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
@@ -9,6 +11,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -37,7 +41,8 @@ public final class MixerBlock extends BaseEntityBlock {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(LIT, false));
     }
-@Override
+
+    @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new MixerBlockEntity(pos, state);
     }
@@ -46,6 +51,7 @@ public final class MixerBlock extends BaseEntityBlock {
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type
     ) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.MIXER.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         MixerBlockEntity.tick(tickerLevel, tickerPos, tickerState, (MixerBlockEntity) blockEntity)
@@ -63,10 +69,25 @@ public final class MixerBlock extends BaseEntityBlock {
     }
 
     @Override
+    public @Nullable MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
+        if (state.is(ModBlocks.IRON_MIXER.get()) && level.getBlockEntity(pos) instanceof MixerBlockEntity mixer) {
+            return new SimpleMenuProvider(
+                    (containerId, inventory, player) -> new IronMixerMenu(containerId, inventory, mixer), getName());
+        }
+        return null;
+    }
+
+    @Override
     public InteractionResult use(
             BlockState state, Level level, BlockPos pos, Player player,
             InteractionHand hand, BlockHitResult hit
     ) {
+        if (state.is(ModBlocks.IRON_MIXER.get())) {
+            if (!level.isClientSide()) {
+                player.openMenu(getMenuProvider(state, level, pos));
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide());
+        }
         ItemStack stack = player.getItemInHand(hand);
         if (MixerBlockEntity.isAcceptedInput(stack)
                 && !level.isClientSide() && level.getBlockEntity(pos) instanceof MixerBlockEntity mixer) {

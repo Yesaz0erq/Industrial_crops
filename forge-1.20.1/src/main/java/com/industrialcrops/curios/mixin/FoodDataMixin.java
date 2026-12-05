@@ -16,6 +16,6 @@ public abstract class FoodDataMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void carroteCurios$noHunger(Player player, CallbackInfo ci) {
-        if (CarroteCuriosEffects.has(player, CarroteCuriosItems.TASTY)) exhaustionLevel = 0F;
+        if (exhaustionLevel != 0F && CarroteCuriosEffects.has(player, CarroteCuriosItems.TASTY)) exhaustionLevel = 0F;
     }
 }

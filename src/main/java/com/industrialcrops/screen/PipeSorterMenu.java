@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class PipeSorterMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int FILTER_SLOT_COUNT = PipeSorterBlockEntity.FILTER_SLOT_COUNT;
     public static final int BUTTON_WHITELIST = 0;
     public static final int BUTTON_BLACKLIST = 1;
@@ -105,7 +106,7 @@ public final class PipeSorterMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.PIPE_SORTER.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.PIPE_SORTER.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

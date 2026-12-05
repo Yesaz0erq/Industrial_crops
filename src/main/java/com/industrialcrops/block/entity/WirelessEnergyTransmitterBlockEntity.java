@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.block.WirelessEnergyTransmitterBlock;
 import com.industrialcrops.registry.ModBlockEntities;
@@ -34,12 +35,14 @@ public final class WirelessEnergyTransmitterBlockEntity extends BlockEntity impl
     public static final int ENERGY_CAPACITY = 1_000_000;
     public static final int TRANSFER_RATE = 100_000;
     public static final int DATA_COUNT = 8;
+    private static final Direction[] DIRECTIONS = Direction.values();
     private static final Direction[] INPUT_SIDES = {Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.wireless_crystal_transmitter.idle");
     private static final RawAnimation WORKING = RawAnimation.begin().thenLoop("animation.wireless_crystal_transmitter.working");
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
-    private final InputEnergyStorage energy = new InputEnergyStorage();
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, TRANSFER_RATE, this::setChanged);
     private final List<BlockPos> targets = new ArrayList<>();
+    private final Set<BlockPos> suppliers = new HashSet<>();
     private int rangeRadius;
     private int rescanTicks;
     private int nextTarget;
@@ -85,13 +88,18 @@ public final class WirelessEnergyTransmitterBlockEntity extends BlockEntity impl
     }
 
     private Set<BlockPos> pullInputs(ServerLevel server) {
-        Set<BlockPos> suppliers = new HashSet<>();
+        suppliers.clear();
         int budget = Math.min(TRANSFER_RATE, ENERGY_CAPACITY - energy.getEnergyStored());
         for (Direction direction : INPUT_SIDES) {
             BlockPos pos = worldPosition.relative(direction);
             if (!isLoaded(server, pos)) continue;
-            IEnergyStorage source = server.getCapability(Capabilities.EnergyStorage.BLOCK, pos, direction.getOpposite());
-            if (source == null && !hasSidedEnergy(server, pos)) source = server.getCapability(Capabilities.EnergyStorage.BLOCK, pos, null);
+            BlockState state = server.getBlockState(pos);
+            if (state.isAir()) continue;
+            BlockEntity be = state.hasBlockEntity() ? server.getBlockEntity(pos) : null;
+            IEnergyStorage source = server.getCapability(Capabilities.EnergyStorage.BLOCK, pos, state, be, direction.getOpposite());
+            if (source == null && !hasSidedEnergy(server, pos, state, be)) {
+                source = server.getCapability(Capabilities.EnergyStorage.BLOCK, pos, state, be, null);
+            }
             if (source == null || !source.canExtract()) continue;
             // Never wirelessly return energy to the adjacent supply, even when our buffer is full.
             suppliers.add(pos);
@@ -111,10 +119,10 @@ public final class WirelessEnergyTransmitterBlockEntity extends BlockEntity impl
             for (int z = chunkZ - rangeRadius; z <= chunkZ + rangeRadius; z++) {
                 LevelChunk chunk = server.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) continue;
-                for (BlockEntity entity : List.copyOf(chunk.getBlockEntities().values())) {
+                for (BlockEntity entity : chunk.getBlockEntities().values()) {
                     if (entity.isRemoved() || entity instanceof WirelessEnergyTransmitterBlockEntity
                             || entity instanceof EnergyCableBlockEntity) continue;
-                    if (receiver(server, entity.getBlockPos(), 0) != null) targets.add(entity.getBlockPos().immutable());
+                    if (receiver(server, entity, 0) != null) targets.add(entity.getBlockPos().immutable());
                 }
             }
         }
@@ -135,31 +143,33 @@ public final class WirelessEnergyTransmitterBlockEntity extends BlockEntity impl
             if (current == null || current.isRemoved() || current instanceof WirelessEnergyTransmitterBlockEntity
                     || current instanceof EnergyCableBlockEntity) continue;
             int offer = Math.max(1, (remaining + count - n - 1) / (count - n));
-            IEnergyStorage target = receiver(server, pos, offer);
+            IEnergyStorage target = receiver(server, current, offer);
             if (target == null) continue;
             int accepted = Math.min(offer, Math.max(0, target.receiveEnergy(offer, false)));
-            energy.consume(accepted);
+            energy.consumeAndMark(accepted);
             remaining -= accepted;
         }
         nextTarget = (start + 1) % count;
         return initial - remaining;
     }
 
-    private static @Nullable IEnergyStorage receiver(ServerLevel level, BlockPos pos, int amount) {
+    private static @Nullable IEnergyStorage receiver(ServerLevel level, BlockEntity entity, int amount) {
+        BlockPos pos = entity.getBlockPos();
+        BlockState state = entity.getBlockState();
         boolean hasSidedCapability = false;
-        for (Direction side : Direction.values()) {
-            IEnergyStorage storage = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, side);
+        for (Direction side : DIRECTIONS) {
+            IEnergyStorage storage = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, state, entity, side);
             hasSidedCapability |= storage != null;
             if (canReceive(storage, amount)) return storage;
         }
         // An unsided aggregate may bypass a machine's disabled faces. Use it only for unsided-only providers.
         if (hasSidedCapability) return null;
-        IEnergyStorage storage = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, null);
+        IEnergyStorage storage = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, state, entity, null);
         return canReceive(storage, amount) ? storage : null;
     }
-    private static boolean hasSidedEnergy(ServerLevel level, BlockPos pos) {
-        for (Direction side : Direction.values())
-            if (level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, side) != null) return true;
+    private static boolean hasSidedEnergy(ServerLevel level, BlockPos pos, BlockState state, @Nullable BlockEntity entity) {
+        for (Direction side : DIRECTIONS)
+            if (level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, state, entity, side) != null) return true;
         return false;
     }
     private static boolean canReceive(@Nullable IEnergyStorage storage, int amount) {
@@ -206,15 +216,4 @@ public final class WirelessEnergyTransmitterBlockEntity extends BlockEntity impl
     }
     @Override public AnimatableInstanceCache getAnimatableInstanceCache() { return animationCache; }
 
-    private final class InputEnergyStorage extends EnergyStorage {
-        private InputEnergyStorage() { super(ENERGY_CAPACITY, TRANSFER_RATE, 0); }
-        private void setStored(int value) { energy = Math.max(0, Math.min(capacity, value)); }
-        private void consume(int amount) { if (amount > 0) { energy -= amount; setChanged(); } }
-        @Override public int receiveEnergy(int amount, boolean simulate) {
-            if (amount <= 0) return 0;
-            int accepted = super.receiveEnergy(amount, simulate);
-            if (!simulate && accepted > 0) setChanged();
-            return accepted;
-        }
-    }
 }

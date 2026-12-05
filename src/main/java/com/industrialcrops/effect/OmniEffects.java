@@ -12,10 +12,14 @@ import net.minecraft.world.entity.LivingEntity;
 
 /** Every beneficial vanilla status effect, as granted by the Omni Potion and the Omni Carrot. */
 public final class OmniEffects {
+    private static volatile List<Holder<MobEffect>> cachedBeneficial;
+
     private OmniEffects() {
     }
 
     public static List<Holder<MobEffect>> vanillaBeneficial() {
+        List<Holder<MobEffect>> cached = cachedBeneficial;
+        if (cached != null) return cached;
         List<Holder.Reference<MobEffect>> refs = new ArrayList<>();
         BuiltInRegistries.MOB_EFFECT.holders().forEach(holder -> {
             if (holder.key().location().getNamespace().equals("minecraft")
@@ -24,7 +28,9 @@ public final class OmniEffects {
             }
         });
         refs.sort((a, b) -> a.key().location().getPath().compareTo(b.key().location().getPath()));
-        return new ArrayList<>(refs);
+        cached = List.copyOf(refs);
+        cachedBeneficial = cached;
+        return cached;
     }
 
     /** Applies every beneficial vanilla effect: instant ones (Instant Health, Saturation) right away, the rest for {@code ticks}. */

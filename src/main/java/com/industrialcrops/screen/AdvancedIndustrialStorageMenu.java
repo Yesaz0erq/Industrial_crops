@@ -81,6 +81,8 @@ public final class AdvancedIndustrialStorageMenu extends AbstractContainerMenu {
     private boolean cellSlotsVisible;
     private boolean syncedFluidStorage;
     private int syncedFluidId, syncedFluidAmount;
+    private int cachedClientFluidId = -1, cachedClientFluidAmount = -1;
+    private net.neoforged.neoforge.fluids.FluidStack cachedClientFluid = net.neoforged.neoforge.fluids.FluidStack.EMPTY;
     private final int[] syncedCounts;
 
     public AdvancedIndustrialStorageMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {
@@ -196,9 +198,14 @@ public final class AdvancedIndustrialStorageMenu extends AbstractContainerMenu {
     public boolean hasFluidStorage() { return player.level().isClientSide() ? syncedFluidStorage : blockEntity.hasFluidStorage(); }
     public net.neoforged.neoforge.fluids.FluidStack getStoredFluid() {
         if (!player.level().isClientSide()) return blockEntity.getTank().getFluid().copy();
-        var fluid = net.minecraft.core.registries.BuiltInRegistries.FLUID.byId(syncedFluidId);
-        return fluid == null || fluid == net.minecraft.world.level.material.Fluids.EMPTY || syncedFluidAmount == 0
-                ? net.neoforged.neoforge.fluids.FluidStack.EMPTY : new net.neoforged.neoforge.fluids.FluidStack(fluid,syncedFluidAmount);
+        if (syncedFluidId != cachedClientFluidId || syncedFluidAmount != cachedClientFluidAmount) {
+            cachedClientFluidId = syncedFluidId;
+            cachedClientFluidAmount = syncedFluidAmount;
+            var fluid = net.minecraft.core.registries.BuiltInRegistries.FLUID.byId(syncedFluidId);
+            cachedClientFluid = fluid == null || fluid == net.minecraft.world.level.material.Fluids.EMPTY || syncedFluidAmount == 0
+                    ? net.neoforged.neoforge.fluids.FluidStack.EMPTY : new net.neoforged.neoforge.fluids.FluidStack(fluid, syncedFluidAmount);
+        }
+        return cachedClientFluid;
     }
     public int getVisibleRows() { return visibleRows; }
     public int getVisibleSlotCount() { return storageSlotCount; }
@@ -289,7 +296,9 @@ public final class AdvancedIndustrialStorageMenu extends AbstractContainerMenu {
     }
 
     public void setSearchQuery(String query) {
-        searchQuery = query == null ? "" : query;
+        String next = query == null ? "" : query;
+        if (next.equals(searchQuery)) return;
+        searchQuery = next;
         scrollRow = 0;
         searchMatches = matchingStorageSlots();
         broadcastChanges();
@@ -310,9 +319,12 @@ public final class AdvancedIndustrialStorageMenu extends AbstractContainerMenu {
             return true;
         }
         if (id >= BUTTON_SET_SCROLL_ROW_BASE) {
-            scrollRow = Math.max(0, Math.min(
+            int next = Math.max(0, Math.min(
                     getScrollPositionCount() - 1, id - BUTTON_SET_SCROLL_ROW_BASE));
-            broadcastChanges();
+            if (next != scrollRow) {
+                scrollRow = next;
+                broadcastChanges();
+            }
             return true;
         }
         return false;
@@ -507,15 +519,22 @@ public final class AdvancedIndustrialStorageMenu extends AbstractContainerMenu {
 
     private List<ItemStack> resolveRequestedStacks(List<CraftingTarget> targets) {
         List<ItemStack> supplies = new ArrayList<>();
-        for (int slot = 0; slot < craftingSlots.getContainerSize(); slot++) addSupply(supplies, craftingSlots.getItem(slot));
+        java.util.Map<net.minecraft.world.item.Item, List<ItemStack>> suppliesByItem = new java.util.IdentityHashMap<>();
+        for (int slot = 0; slot < craftingSlots.getContainerSize(); slot++) addSupply(supplies, suppliesByItem, craftingSlots.getItem(slot));
         Inventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) addSupply(supplies, inventory.getItem(slot));
-        for (int slot = 0; slot < blockEntity.getUnlockedStorageSlots(); slot++) addSupply(supplies, blockEntity.getStorageStack(slot));
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) addSupply(supplies, suppliesByItem, inventory.getItem(slot));
+        int unlocked = blockEntity.getUnlockedStorageSlots();
+        for (int slot = 0; slot < unlocked; slot++) addSupply(supplies, suppliesByItem, blockEntity.getStorageStack(slot));
 
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < targets.size(); i++) order.add(i);
-        order.sort(Comparator.comparingInt(index -> candidateCount(targets.get(index).ingredient(), supplies)));
-        ItemStack[] selected = new ItemStack[targets.size()];
+        int targetCount = targets.size();
+        int[] counts = new int[targetCount];
+        List<Integer> order = new ArrayList<>(targetCount);
+        for (int i = 0; i < targetCount; i++) {
+            counts[i] = candidateCount(targets.get(i).ingredient(), supplies);
+            order.add(i);
+        }
+        order.sort(Comparator.comparingInt(index -> counts[index]));
+        ItemStack[] selected = new ItemStack[targetCount];
         return assignIngredients(0, order, targets, supplies, selected) ? List.of(selected) : null;
     }
 
@@ -541,15 +560,21 @@ public final class AdvancedIndustrialStorageMenu extends AbstractContainerMenu {
         return count;
     }
 
-    private static void addSupply(List<ItemStack> supplies, ItemStack source) {
+    private static void addSupply(List<ItemStack> supplies,
+                                  java.util.Map<net.minecraft.world.item.Item, List<ItemStack>> byItem,
+                                  ItemStack source) {
         if (source.isEmpty()) return;
-        for (ItemStack existing : supplies) {
+        List<ItemStack> bucket = byItem.computeIfAbsent(source.getItem(), ignored -> new ArrayList<>());
+        for (int i = 0, n = bucket.size(); i < n; i++) {
+            ItemStack existing = bucket.get(i);
             if (ItemStack.isSameItemSameComponents(existing, source)) {
                 existing.setCount((int) Math.min(Integer.MAX_VALUE, (long) existing.getCount() + source.getCount()));
                 return;
             }
         }
-        supplies.add(source.copy());
+        ItemStack copy = source.copy();
+        bucket.add(copy);
+        supplies.add(copy);
     }
 
     private boolean clearCraftingGrid() {

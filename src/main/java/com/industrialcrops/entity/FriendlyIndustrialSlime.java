@@ -15,6 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
@@ -60,17 +61,25 @@ public abstract class FriendlyIndustrialSlime extends Slime {
                 splitCooldown--;
             }
             if (staying) {
-                setNoAi(true);
+                if (!isNoAi()) {
+                    setNoAi(true);
+                }
                 setJumping(false);
                 getNavigation().stop();
                 setTarget(null);
                 ((FriendlySlimeMoveControl) getMoveControl()).stopMovement();
-                var movement = getDeltaMovement();
+                Vec3 movement = getDeltaMovement();
                 if (commandHopTicks > 0) {
                     commandHopTicks--;
                 }
                 double verticalMovement = commandHopTicks == 0 && onGround() ? 0.0D : movement.y;
-                setDeltaMovement(0.0D, verticalMovement, 0.0D);
+                if (movement.x != 0.0D || movement.z != 0.0D || movement.y != verticalMovement) {
+                    if (verticalMovement == 0.0D) {
+                        setDeltaMovement(Vec3.ZERO);
+                    } else {
+                        setDeltaMovement(0.0D, verticalMovement, 0.0D);
+                    }
+                }
             }
         }
     }
@@ -271,8 +280,14 @@ public abstract class FriendlyIndustrialSlime extends Slime {
             slime.setSpeed(0.0F);
             slime.setXxa(0.0F);
             slime.setZza(0.0F);
-            var movement = slime.getDeltaMovement();
-            slime.setDeltaMovement(0.0D, movement.y, 0.0D);
+            Vec3 movement = slime.getDeltaMovement();
+            if (movement.x != 0.0D || movement.z != 0.0D) {
+                if (movement.y == 0.0D) {
+                    slime.setDeltaMovement(Vec3.ZERO);
+                } else {
+                    slime.setDeltaMovement(0.0D, movement.y, 0.0D);
+                }
+            }
         }
 
         @Override

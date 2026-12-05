@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class CraftingProcessorMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private final CraftingProcessorBlockEntity machine;
     public CraftingProcessorMenu(int id,Inventory inventory,RegistryFriendlyByteBuf buffer) {
         this(id,inventory,(CraftingProcessorBlockEntity)inventory.player.level().getBlockEntity(buffer.readBlockPos()));
@@ -26,7 +27,7 @@ public final class CraftingProcessorMenu extends AbstractContainerMenu {
     public CraftingProcessorBlockEntity machine(){return machine;}
     @Override public boolean stillValid(Player player) {
         return machine!=null && !machine.isRemoved() && player.level()==machine.getLevel() &&
-                stillValid(ContainerLevelAccess.create(machine.getLevel(),machine.getBlockPos()),player,ModBlocks.CRAFTING_PROCESSOR.get());
+                stillValid(this.levelAccess.get(machine.getLevel(),machine.getBlockPos()),player,ModBlocks.CRAFTING_PROCESSOR.get());
     }
     @Override public boolean clickMenuButton(Player player,int id) {
         if(player.level().isClientSide || !stillValid(player)) return false;

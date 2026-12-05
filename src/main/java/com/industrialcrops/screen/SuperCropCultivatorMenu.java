@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class SuperCropCultivatorMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int CROP_X = 14, CROP_Y = 28;
     public static final int MATERIAL_X = 14;
     /** Item y of material slots A, B and C. */
@@ -177,7 +178,7 @@ public final class SuperCropCultivatorMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.SUPER_CROP_CULTIVATOR.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.SUPER_CROP_CULTIVATOR.get());
     }
 
     private static SuperCropCultivatorBlockEntity readBlockEntity(Inventory inventory, RegistryFriendlyByteBuf buffer) {

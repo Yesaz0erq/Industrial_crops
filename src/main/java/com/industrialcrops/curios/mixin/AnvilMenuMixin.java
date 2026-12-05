@@ -22,11 +22,13 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu {
     @Inject(method = "createResult", at = @At("RETURN"))
     private void carroteCurios$arcane(CallbackInfo ci) {
         var output = resultSlots.getItem(0);
-        if (!output.isEmpty() && CarroteCuriosEffects.has(player, CarroteCuriosItems.ARCANE)
-                && !EnchantmentHelper.getEnchantmentsForCrafting(inputSlots.getItem(1)).isEmpty()) {
-            // Each preview is rebuilt from the inputs; rename/repair alone never awards levels.
-            CarroteCuriosEffects.boostEnchantments(output, CarroteCuriosEffects.count(player, CarroteCuriosItems.ARCANE));
-            broadcastChanges();
+        if (!output.isEmpty() && !EnchantmentHelper.getEnchantmentsForCrafting(inputSlots.getItem(1)).isEmpty()) {
+            int boost = CarroteCuriosEffects.count(player, CarroteCuriosItems.ARCANE);
+            if (boost > 0) {
+                // Each preview is rebuilt from the inputs; rename/repair alone never awards levels.
+                CarroteCuriosEffects.boostEnchantments(output, boost);
+                broadcastChanges();
+            }
         }
     }
 }

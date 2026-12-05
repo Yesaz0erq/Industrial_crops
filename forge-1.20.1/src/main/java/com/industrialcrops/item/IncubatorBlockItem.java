@@ -115,18 +115,17 @@ public final class IncubatorBlockItem extends BlockItem {
 
     /** Ore data of a captured Flux Slime. */
     public static java.util.Set<net.minecraft.resources.ResourceLocation> getStoredOres(ItemStack stack) {
-        com.industrialcrops.compat.LegacyItemData.CustomData data = com.industrialcrops.compat.LegacyItemData.getOrEmpty(stack);
-        return com.industrialcrops.machine.FluxOreIndex.readIds(data.copyTag());
+        return com.industrialcrops.machine.FluxOreIndex.readIds(stack.getTag());
     }
 
     public static int getStoredType(ItemStack stack) {
-        var data = com.industrialcrops.util.ItemStackNbt.copyTag(stack);
-        return data.getInt(SLIME_TYPE_TAG);
+        var tag = stack.getTag();
+        return tag == null ? IncubatorBlockEntity.SLIME_NONE : tag.getInt(SLIME_TYPE_TAG);
     }
 
     public static int getStoredSize(ItemStack stack) {
-        var data = com.industrialcrops.util.ItemStackNbt.copyTag(stack);
-        return Math.max(1, data.getInt(SLIME_SIZE_TAG));
+        var tag = stack.getTag();
+        return tag == null ? 1 : Math.max(1, tag.getInt(SLIME_SIZE_TAG));
     }
 
     private static int getSlimeType(Slime slime) {

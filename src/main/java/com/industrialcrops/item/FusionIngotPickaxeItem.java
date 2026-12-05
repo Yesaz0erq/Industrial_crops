@@ -2,8 +2,10 @@ package com.industrialcrops.item;
 
 import com.industrialcrops.IndustrialCrops;
 import com.industrialcrops.registry.ModItems;
+import java.lang.ref.WeakReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
@@ -110,18 +112,62 @@ public final class FusionIngotPickaxeItem extends PickaxeItem {
         return true;
     }
 
+    private record CachedEnchantments(
+            WeakReference<RegistryAccess> access,
+            WeakReference<Holder<Enchantment>> silkTouch,
+            WeakReference<Holder<Enchantment>> fortune
+    ) {}
+
+    private static volatile CachedEnchantments cachedEnchantments;
+
+    private static Holder<Enchantment>[] resolveEnchantments(Level level) {
+        RegistryAccess access = level.registryAccess();
+        CachedEnchantments cached = cachedEnchantments;
+        if (cached != null && cached.access.get() == access) {
+            Holder<Enchantment> silk = cached.silkTouch.get();
+            Holder<Enchantment> fortune = cached.fortune.get();
+            if (silk != null && fortune != null) {
+                @SuppressWarnings("unchecked")
+                Holder<Enchantment>[] pair = new Holder[] {silk, fortune};
+                return pair;
+            }
+        }
+        var enchantments = access.lookupOrThrow(Registries.ENCHANTMENT);
+        Holder<Enchantment> silk = enchantments.getOrThrow(Enchantments.SILK_TOUCH);
+        Holder<Enchantment> fortune = enchantments.getOrThrow(Enchantments.FORTUNE);
+        cachedEnchantments = new CachedEnchantments(
+                new WeakReference<>(access),
+                new WeakReference<>(silk),
+                new WeakReference<>(fortune)
+        );
+        @SuppressWarnings("unchecked")
+        Holder<Enchantment>[] pair = new Holder[] {silk, fortune};
+        return pair;
+    }
+
     public static void ensureEnchantments(ItemStack stack, Level level) {
         if (level.isClientSide) {
             return;
         }
 
-        var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
-        Holder<Enchantment> silkTouch = enchantments.getOrThrow(Enchantments.SILK_TOUCH);
-        Holder<Enchantment> fortune = enchantments.getOrThrow(Enchantments.FORTUNE);
-        if (stack.getEnchantments().getLevel(silkTouch) < 1) {
+        RegistryAccess access = level.registryAccess();
+        Holder<Enchantment> silkTouch;
+        Holder<Enchantment> fortune;
+        CachedEnchantments cached = cachedEnchantments;
+        if (cached != null && cached.access.get() == access
+                && (silkTouch = cached.silkTouch.get()) != null
+                && (fortune = cached.fortune.get()) != null) {
+            // Fast path: zero allocations when cached holders are valid.
+        } else {
+            Holder<Enchantment>[] resolved = resolveEnchantments(level);
+            silkTouch = resolved[0];
+            fortune = resolved[1];
+        }
+        ItemEnchantments current = stack.getEnchantments();
+        if (current.getLevel(silkTouch) < 1) {
             stack.enchant(silkTouch, 1);
         }
-        if (stack.getEnchantments().getLevel(fortune) < 3) {
+        if (current.getLevel(fortune) < 3) {
             stack.enchant(fortune, 3);
         }
     }
@@ -131,10 +177,10 @@ public final class FusionIngotPickaxeItem extends PickaxeItem {
         if (level.isClientSide || !(stack.getItem() instanceof FusionIngotPickaxeItem)) {
             return;
         }
-        var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
-        Holder<Enchantment> selected = enchantments.getOrThrow(
-                state.is(FORTUNE_BLOCKS) ? Enchantments.FORTUNE : Enchantments.SILK_TOUCH);
+        boolean useFortune = state.is(FORTUNE_BLOCKS);
+        Holder<Enchantment>[] resolved = resolveEnchantments(level);
+        Holder<Enchantment> selected = useFortune ? resolved[1] : resolved[0];
         stack.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-        stack.enchant(selected, state.is(FORTUNE_BLOCKS) ? 3 : 1);
+        stack.enchant(selected, useFortune ? 3 : 1);
     }
 }

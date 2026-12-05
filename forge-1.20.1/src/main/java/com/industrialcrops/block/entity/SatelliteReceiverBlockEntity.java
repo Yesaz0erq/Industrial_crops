@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 import com.industrialcrops.block.SatelliteReceiverBlock;
 import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.screen.SatelliteReceiverMenu;
@@ -32,7 +33,7 @@ public final class SatelliteReceiverBlockEntity extends BlockEntity implements M
    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.satellite_receiver.idle");
    private static final RawAnimation WORKING = RawAnimation.begin().thenLoop("animation.satellite_receiver.working");
    private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
-   private final SatelliteReceiverBlockEntity.InputEnergyStorage energy = new SatelliteReceiverBlockEntity.InputEnergyStorage();
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(2000000, 100000, this::setChanged);
    private int satellites;
    private final ContainerData data = new ContainerData() {
       public int get(int index) {
@@ -95,21 +96,6 @@ public final class SatelliteReceiverBlockEntity extends BlockEntity implements M
    public void load(CompoundTag tag) {
       super.load(tag);
       this.energy.setStored(tag.getInt("Energy"));
-   }
-   private final class InputEnergyStorage extends EnergyStorage {
-      InputEnergyStorage() {
-         super(2000000, 100000, 0);
-      }
-      void setStored(int value) {
-         this.energy = Math.max(0, Math.min(this.capacity, value));
-      }
-      public int receiveEnergy(int amount, boolean simulate) {
-         int accepted = super.receiveEnergy(amount, simulate);
-         if (!simulate && accepted > 0) {
-            SatelliteReceiverBlockEntity.this.setChanged();
-         }
-         return accepted;
-      }
    }
    private net.minecraftforge.common.util.LazyOptional<net.minecraftforge.energy.IEnergyStorage> forgeCap0 = net.minecraftforge.common.util.LazyOptional.of(() -> getEnergyStorage(null));
    @Override public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> capability, net.minecraft.core.Direction side) {

@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.block.LaunchSiteBlock;
 import com.industrialcrops.block.SatelliteRocketBlock;
@@ -53,7 +54,7 @@ public final class LaunchSiteBlockEntity extends BlockEntity implements MenuProv
    public static final int STATUS_ABORTED = 8;
    public static final int[] ENERGY_COST = new int[]{0, 40000, 120000, 300000};
    public static final int[] FUEL_COST = new int[]{0, 1000, 2000, 4000};
-   private final LaunchSiteBlockEntity.Energy energy = new LaunchSiteBlockEntity.Energy();
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, INPUT_RATE, this::setChanged);
    private final FluidTank tank = new FluidTank(8000, stack -> stack.getFluid() == ModFluids.CONCENTRATED_PLASMA_JUICE.get()) {
       protected void onContentsChanged() {
          LaunchSiteBlockEntity.this.setChanged();
@@ -105,19 +106,34 @@ public final class LaunchSiteBlockEntity extends BlockEntity implements MenuProv
 
    private void scan(Level level) {
       BlockPos center = this.padCenter();
+      int cx = center.getX();
+      int cy = center.getY();
+      int cz = center.getZ();
+      int wx = this.worldPosition.getX();
+      int wy = this.worldPosition.getY();
+      int wz = this.worldPosition.getZ();
+      BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+      Block launchPad = ModBlocks.LAUNCH_PAD.get();
+      Block gantryFrame = ModBlocks.LAUNCH_GANTRY_FRAME.get();
       int padCount = 0;
       int frameCount = 0;
 
       for (int dx = -1; dx <= 1; dx++) {
+         int x = cx + dx;
          for (int dz = -1; dz <= 1; dz++) {
-            BlockPos base = center.offset(dx, 0, dz);
-            if (!base.equals(this.worldPosition) && level.getBlockState(base).is((Block)ModBlocks.LAUNCH_PAD.get())) {
+            int z = cz + dz;
+            cursor.set(x, cy, z);
+            if (!level.hasChunkAt(cursor)) {
+               continue;
+            }
+            if ((x != wx || cy != wy || z != wz) && level.getBlockState(cursor).is(launchPad)) {
                padCount++;
             }
 
             if (dx != 0 && dz != 0) {
                for (int dy = 1; dy <= 2; dy++) {
-                  if (level.getBlockState(base.above(dy)).is((Block)ModBlocks.LAUNCH_GANTRY_FRAME.get())) {
+                  cursor.set(x, cy + dy, z);
+                  if (level.getBlockState(cursor).is(gantryFrame)) {
                      frameCount++;
                   }
                }
@@ -127,11 +143,12 @@ public final class LaunchSiteBlockEntity extends BlockEntity implements MenuProv
 
       this.pads = padCount;
       this.frames = frameCount;
-      BlockState rocket = level.getBlockState(center.above());
+      cursor.set(cx, cy + 1, cz);
+      BlockState rocket = level.hasChunkAt(cursor) ? level.getBlockState(cursor) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
       if (rocket.getBlock() instanceof SatelliteRocketBlock block && (Integer)rocket.getValue(SatelliteRocketBlock.PART) == 0) {
          this.rocketTier = block.tier();
-         int top = center.getY() + block.height();
-         this.skyClear = level.getHeight(Types.MOTION_BLOCKING, center.getX(), center.getZ()) <= top + 1;
+         int top = cy + block.height();
+         this.skyClear = level.getHeight(Types.MOTION_BLOCKING, cx, cz) <= top + 1;
          return;
       }
 
@@ -159,11 +176,12 @@ public final class LaunchSiteBlockEntity extends BlockEntity implements MenuProv
 
    public static void tick(Level level, BlockPos pos, BlockState state, LaunchSiteBlockEntity site) {
       if (level instanceof ServerLevel server) {
-         if (site.countdown > 0 || level.getGameTime() % 10L == 0L) {
+         long staggered = level.getGameTime() + (pos.asLong() & 0x7FFF_FFFFL);
+         if (site.countdown > 0 || staggered % 10L == 0L) {
             site.scan(level);
          }
 
-         if (level.getGameTime() % 40L == 0L) {
+         if (staggered % 40L == 0L) {
             site.satellites = SatelliteNetworkData.total(server.getServer());
          }
 
@@ -226,7 +244,7 @@ public final class LaunchSiteBlockEntity extends BlockEntity implements MenuProv
 
    private void launch(ServerLevel server) {
       int tier = this.rocketTier;
-      this.energy.extractInternal(ENERGY_COST[tier]);
+      this.energy.consumeAndMark(ENERGY_COST[tier]);
       this.tank.drain(FUEL_COST[tier], FluidAction.EXECUTE);
       BlockPos base = this.padCenter().above();
       int durability = SatelliteNetworkData.defaultDurability(tier);
@@ -280,33 +298,10 @@ public final class LaunchSiteBlockEntity extends BlockEntity implements MenuProv
 
    protected void loadAdditional(CompoundTag tag, Provider registries) {
       super.loadAdditional(tag, registries);
-      this.energy.set(tag.getInt("Energy"));
+      this.energy.setStored(tag.getInt("Energy"));
       if (tag.contains("Plasma")) {
          this.tank.readFromNBT(registries, tag.getCompound("Plasma"));
       }
    }
 
-   private final class Energy extends EnergyStorage {
-      Energy() {
-         super(500000, 25000, 0);
-      }
-
-      void set(int value) {
-         this.energy = Math.max(0, Math.min(this.capacity, value));
-      }
-
-      void extractInternal(int amount) {
-         this.energy = Math.max(0, this.energy - amount);
-         LaunchSiteBlockEntity.this.setChanged();
-      }
-
-      public int receiveEnergy(int amount, boolean simulate) {
-         int accepted = super.receiveEnergy(amount, simulate);
-         if (!simulate && accepted > 0) {
-            LaunchSiteBlockEntity.this.setChanged();
-         }
-
-         return accepted;
-      }
-   }
 }

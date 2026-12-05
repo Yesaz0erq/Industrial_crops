@@ -18,10 +18,17 @@ import org.jetbrains.annotations.Nullable;
 public final class ForgeCapabilityUtil {
     private ForgeCapabilityUtil() {}
 
-    @SuppressWarnings("unchecked")
     public static @Nullable <T> T find(Level level, Capability<T> capability, BlockPos pos,
             @Nullable Direction side) {
-        BlockEntity entity = level.getBlockEntity(pos);
+        if (!level.hasChunkAt(pos)) {
+            return null;
+        }
+        return find(level.getBlockEntity(pos), capability, side);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static @Nullable <T> T find(@Nullable BlockEntity entity, Capability<T> capability,
+            @Nullable Direction side) {
         if (entity == null) {
             return null;
         }

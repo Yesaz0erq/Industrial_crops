@@ -2,7 +2,6 @@ package com.industrialcrops.client.gui;
 
 import com.industrialcrops.block.entity.GoldenLaunchSiloBlockEntity;
 import com.industrialcrops.network.payload.GoldenSiloCommandPayload;
-import com.industrialcrops.registry.ModItems;
 import com.industrialcrops.screen.GoldenLaunchSiloMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -10,22 +9,19 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import com.industrialcrops.network.ModNetworking;
 
 /** Coordinate entry and four-slot upgrade screen for the Golden Launch Silo. */
-public final class GoldenLaunchSiloScreen extends IndustrialContainerScreen<GoldenLaunchSiloMenu> {
+public final class GoldenLaunchSiloScreen extends UpgradeableMachineScreen<GoldenLaunchSiloMenu> {
 
     private EditBox xField;
     private EditBox yField;
     private EditBox zField;
     private Button modeButton;
     private Button ignoreYButton;
-    private Button upgradeTab;
     private boolean relativeMode;
     private boolean ignoreYMode;
     private boolean fieldsInitializedFromMenu;
-    private boolean upgradePanelOpen;
 
     public GoldenLaunchSiloScreen(GoldenLaunchSiloMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -60,12 +56,6 @@ public final class GoldenLaunchSiloScreen extends IndustrialContainerScreen<Gold
         addRenderableWidget(Button.builder(Component.translatable("gui.industrialcrops.golden_silo.launch"), button -> sendCommand(true))
                 .bounds(leftPos + 112, topPos + 62, 54, 20)
                 .build());
-        upgradeTab = addRenderableWidget(Button.builder(Component.empty(), button -> {
-                    upgradePanelOpen = !upgradePanelOpen;
-                    menu.setUpgradeSlotsVisible(upgradePanelOpen);
-                }).bounds(leftPos - 20, topPos + 20, 20, 20)
-                .build());
-        menu.setUpgradeSlotsVisible(false);
     }
 
     @Override
@@ -92,14 +82,7 @@ public final class GoldenLaunchSiloScreen extends IndustrialContainerScreen<Gold
         IndustrialGuiStyle.drawMachineWell(graphics, leftPos + 17, topPos + 35);
         IndustrialGuiStyle.drawPlayerInventory(graphics, leftPos, topPos, 8,
                 GoldenLaunchSiloMenu.PLAYER_INVENTORY_Y, GoldenLaunchSiloMenu.PLAYER_HOTBAR_Y);
-        if (upgradePanelOpen) {
-            IndustrialGuiStyle.drawCommonPanel(graphics, leftPos - 62, topPos + 20, 42, 42);
-            for (int index = 0; index < GoldenLaunchSiloBlockEntity.UPGRADE_SLOT_COUNT; index++) {
-                IndustrialGuiStyle.drawRs2Slot(graphics,
-                        leftPos + GoldenLaunchSiloMenu.UPGRADE_X - 1 + index % 2 * GoldenLaunchSiloMenu.UPGRADE_SPACING,
-                        topPos + GoldenLaunchSiloMenu.UPGRADE_Y - 1 + index / 2 * GoldenLaunchSiloMenu.UPGRADE_SPACING);
-            }
-        }
+        drawUpgradeDrawer(graphics, GoldenLaunchSiloMenu.UPGRADE_X, GoldenLaunchSiloMenu.UPGRADE_Y);
     }
 
     @Override
@@ -128,25 +111,8 @@ public final class GoldenLaunchSiloScreen extends IndustrialContainerScreen<Gold
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        if (upgradeTab != null) {
-            graphics.renderItem(new ItemStack(ModItems.SPEED_COMPONENT_1.get()), upgradeTab.getX() + 2, upgradeTab.getY() + 2);
-            if (upgradePanelOpen) {
-                graphics.fill(upgradeTab.getX(), upgradeTab.getY(), upgradeTab.getX() + 20, upgradeTab.getY() + 1,
-                        IndustrialGuiStyle.ACTIVE);
-                graphics.fill(upgradeTab.getX(), upgradeTab.getY(), upgradeTab.getX() + 1, upgradeTab.getY() + 20,
-                        IndustrialGuiStyle.ACTIVE);
-            }
-            if (upgradeTab.isMouseOver(mouseX, mouseY)) {
-                graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.upgrade_slots"), mouseX, mouseY);
-            }
-        }
+        renderUpgradeTab(graphics, mouseX, mouseY);
         renderTooltip(graphics, mouseX, mouseY);
-    }
-
-    @Override
-    public void removed() {
-        menu.setUpgradeSlotsVisible(false);
-        super.removed();
     }
 
     private EditBox coordinateField(int x, int y, int value) {

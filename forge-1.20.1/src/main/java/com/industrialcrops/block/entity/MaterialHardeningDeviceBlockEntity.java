@@ -26,12 +26,18 @@ public final class MaterialHardeningDeviceBlockEntity extends BlockEntity implem
     public static final int PROCESS_TICKS = 100;
 
     private int progress;
+    private ItemStack cachedInputRef;
+    private ItemStack cachedResult = ItemStack.EMPTY;
+    private boolean inputDirty = true;
     private final ItemStackHandler inventory = new ItemStackHandler(2) {
         @Override public boolean isItemValid(int slot, ItemStack stack) {
             return slot == INPUT_SLOT && !stack.isEmpty();
         }
 
-        @Override protected void onContentsChanged(int slot) { setChanged(); }
+        @Override protected void onContentsChanged(int slot) {
+            if (slot == INPUT_SLOT) inputDirty = true;
+            setChanged();
+        }
     };
     private final ContainerData data = new ContainerData() {
         @Override public int get(int index) {
@@ -53,7 +59,12 @@ public final class MaterialHardeningDeviceBlockEntity extends BlockEntity implem
         if (level.isClientSide()) return;
 
         ItemStack input = device.inventory.getStackInSlot(INPUT_SLOT);
-        ItemStack result = input.isEmpty() ? ItemStack.EMPTY : makeUnbreakable(input);
+        if (device.inputDirty || input != device.cachedInputRef) {
+            device.cachedInputRef = input;
+            device.cachedResult = input.isEmpty() ? ItemStack.EMPTY : makeUnbreakable(input);
+            device.inputDirty = false;
+        }
+        ItemStack result = device.cachedResult;
         boolean active = !input.isEmpty() && device.canOutput(result);
         if (state.hasProperty(MaterialHardeningDeviceBlock.LIT) && state.getValue(MaterialHardeningDeviceBlock.LIT) != active) {
             level.setBlock(pos, state.setValue(MaterialHardeningDeviceBlock.LIT, active), Block.UPDATE_CLIENTS);
@@ -131,5 +142,6 @@ public final class MaterialHardeningDeviceBlockEntity extends BlockEntity implem
         if (tag.contains("Inventory")) inventory.deserializeNBT(tag.getCompound("Inventory"));
         MachineInventoryHelper.ensureSize(inventory, OUTPUT_SLOT + 1);
         progress = tag.getInt("Progress");
+        inputDirty = true;
     }
 }

@@ -12,11 +12,17 @@ import net.minecraft.world.item.CreativeModeTab.Output;
 import net.minecraft.world.level.ItemLike;
 
 public final class CreativeSectionCatalog {
+   private static volatile List<CreativeSectionCatalog.Section> cachedCombined;
+
    private CreativeSectionCatalog() {
    }
 
    public static List<CreativeSectionCatalog.Section> combinedSections() {
-      return List.of(
+      List<CreativeSectionCatalog.Section> cached = cachedCombined;
+      if (cached != null) {
+         return cached;
+      }
+      cached = List.of(
          section(
             "itemGroup.industrialcrops.section.industrial_crops",
             "industrialcrops",
@@ -160,6 +166,7 @@ public final class CreativeSectionCatalog {
             item(ModItems.ROOT_ORE_EXTRACTOR),
             item(ModItems.CROP_COMPRESSOR),
             item(ModItems.MIXER),
+            item(ModItems.IRON_MIXER),
             item(ModItems.BASIC_MANIPULATOR),
             item(ModItems.GOLDEN_LAUNCH_SILO),
             item(ModItems.COPPER_FLUID_STORAGE_CABINET),
@@ -275,9 +282,14 @@ public final class CreativeSectionCatalog {
             item(CarroteCuriosItems.ARCANE),
             item(CarroteCuriosItems.STEEL),
             item(CarroteCuriosItems.FALL),
+            item(CarroteCuriosItems.FIRE_PROTECTION),
+            item(CarroteCuriosItems.SWIFT),
+            item(CarroteCuriosItems.HASTE),
             item(CarroteCuriosItems.SUBSTITUTE),
             item(CarroteCuriosItems.GREED),
             item(CarroteCuriosItems.FLIGHT),
+            item(CarroteCuriosItems.MAGNET),
+            item(CarroteCuriosItems.REACH),
             item(CarroteCuriosItems.UNBREAKABLE),
             item(CarroteCuriosItems.RESISTANCE),
             item(CarroteCuriosItems.POWER),
@@ -285,12 +297,16 @@ public final class CreativeSectionCatalog {
             item(CarroteCuriosItems.HELMET),
             item(CarroteCuriosItems.AMMO),
             item(CarroteCuriosItems.BREACH),
+            item(CarroteCuriosItems.VAMPIRE),
+            item(CarroteCuriosItems.PURIFY),
             item(CarroteCuriosItems.ARMOR_PIERCING),
             item(CarroteCuriosItems.THIEF),
             item(CarroteCuriosItems.EXPEL),
             item(CarroteCuriosItems.ULTIMATE)
          )
       );
+      cachedCombined = cached;
+      return cached;
    }
 
    public static void acceptFlat(List<CreativeSectionCatalog.Section> var0, Output var1) {

@@ -28,7 +28,7 @@ modId = "carrote_curios"
 version = "${version}"
 displayName = "Carrote Curios"
 authors = "${mod_author}"
-description = '''胡罗贝饰品：十七种不同品质的胡萝卜饰品，可在村庄宝箱发现。支持可选 Curios 饰品栏与头盔能力复制。'''
+description = '''胡罗贝饰品：三十三种不同品质的胡萝卜饰品，可在村庄宝箱发现。支持可选 Curios 饰品栏与头盔能力复制。'''
 
 [[mixins]]
 config = "carrote_curios.mixins.json"

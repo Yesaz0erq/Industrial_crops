@@ -78,6 +78,7 @@ public record UniversalReplicaSyncPayload(BlockPos pos, CompoundTag tag) impleme
             if (loaded == null) {
                 return;
             }
+            UniversalReplicaData.registerClientMirror(loaded);
             level.removeBlockEntity(payload.pos);
             level.setBlockEntity(loaded);
             UniversalReplicaData.setMirroredState(loaded, mirrored);

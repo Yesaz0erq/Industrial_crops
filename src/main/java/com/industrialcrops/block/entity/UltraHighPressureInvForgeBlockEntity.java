@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.block.UltraHighPressureInvForgeBlock;
@@ -34,16 +35,24 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
    public static final int SLOT_COUNT = 5;
    public static final int ENERGY_CAPACITY = 100000;
    private static final int RECEIVE_RATE = 5000;
+   private static final Direction[] DIRECTIONS = Direction.values();
    private int progress;
    private int selectedRecipe;
    private boolean syncedHeat;
-   private final UltraHighPressureInvForgeBlockEntity.TrackedEnergyStorage energy = new UltraHighPressureInvForgeBlockEntity.TrackedEnergyStorage();
+   private int cachedRecipeIndex = -1;
+   private ItemStack cachedResult = ItemStack.EMPTY;
+   private boolean cachedInputsMatch;
+   private boolean inputsDirty = true;
+   private final ItemStack[] cachedInputRefs = new ItemStack[INPUT_SLOTS];
+   private final int[] cachedInputCounts = new int[INPUT_SLOTS];
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(100000, 5000, this::setChanged);
    private final ItemStackHandler inventory = new ItemStackHandler(5) {
       public boolean isItemValid(int slot, ItemStack stack) {
          return slot < 4 && UltraHighPressureInvForgeBlockEntity.isSupportedIngredient(stack);
       }
 
       protected void onContentsChanged(int slot) {
+         if (slot < INPUT_SLOTS) UltraHighPressureInvForgeBlockEntity.this.inputsDirty = true;
          UltraHighPressureInvForgeBlockEntity.this.setChanged();
       }
    };
@@ -89,12 +98,35 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
    public static void tick(Level level, BlockPos pos, BlockState state, UltraHighPressureInvForgeBlockEntity furnace) {
       if (!level.isClientSide()) {
          PoweredMachineSupport.pullEnergy(level, pos, furnace.energy, 5000);
-         boolean heat = furnace.hasHeatSource();
-         furnace.syncedHeat = heat;
          UltraHighPressureInvForgeRecipes.Recipe recipe = furnace.recipe();
-         ItemStack result = recipe.output();
-         boolean ready = heat && recipe.matches(furnace.inventory, 0, 4) && furnace.canOutput(result);
-         boolean working = ready && furnace.energy.getEnergyStored() >= recipe.energyPerTick();
+         if (furnace.cachedRecipeIndex != furnace.selectedRecipe) {
+            furnace.cachedRecipeIndex = furnace.selectedRecipe;
+            furnace.cachedResult = recipe.output();
+            furnace.inputsDirty = true;
+         }
+         if (!furnace.inputsDirty) {
+            for (int i = 0; i < INPUT_SLOTS; i++) {
+               ItemStack stack = furnace.inventory.getStackInSlot(i);
+               if (stack != furnace.cachedInputRefs[i] || stack.getCount() != furnace.cachedInputCounts[i]) {
+                  furnace.inputsDirty = true;
+                  break;
+               }
+            }
+         }
+         if (furnace.inputsDirty) {
+            for (int i = 0; i < INPUT_SLOTS; i++) {
+               ItemStack stack = furnace.inventory.getStackInSlot(i);
+               furnace.cachedInputRefs[i] = stack;
+               furnace.cachedInputCounts[i] = stack.getCount();
+            }
+            furnace.cachedInputsMatch = recipe.matches(furnace.inventory, 0, INPUT_SLOTS);
+            furnace.inputsDirty = false;
+         }
+         ItemStack result = furnace.cachedResult;
+         boolean working = furnace.cachedInputsMatch
+            && furnace.energy.getEnergyStored() >= recipe.energyPerTick()
+            && furnace.canOutput(result)
+            && furnace.hasHeatSource();
          if (working) {
             furnace.energy.consume(recipe.energyPerTick());
             furnace.progress++;
@@ -102,6 +134,7 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
                recipe.consume(furnace.inventory, 0, 4);
                furnace.insertOutput(result);
                furnace.progress = 0;
+               furnace.inputsDirty = true;
             }
 
             furnace.setChanged();
@@ -129,6 +162,7 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
       if (target != this.selectedRecipe) {
          this.selectedRecipe = target;
          this.progress = 0;
+         this.inputsDirty = true;
          this.setChanged();
       }
    }
@@ -136,6 +170,7 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
    public void selectRecipe(int delta) {
       this.selectedRecipe = Math.floorMod(this.selectedRecipe + delta, UltraHighPressureInvForgeRecipes.count());
       this.progress = 0;
+      this.inputsDirty = true;
       this.setChanged();
    }
 
@@ -147,8 +182,10 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
       if (this.level == null) {
          return false;
       } else {
-         for (Direction direction : Direction.values()) {
-            BlockState adjacent = this.level.getBlockState(this.worldPosition.relative(direction));
+         for (Direction direction : DIRECTIONS) {
+            BlockPos adjacentPos = this.worldPosition.relative(direction);
+            if (!this.level.hasChunkAt(adjacentPos)) continue;
+            BlockState adjacent = this.level.getBlockState(adjacentPos);
             if (adjacent.is(Blocks.FIRE)
                || adjacent.is(Blocks.SOUL_FIRE)
                || adjacent.is(Blocks.LAVA)
@@ -213,6 +250,8 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
       this.energy.setStored(tag.getInt("Energy"));
       this.selectedRecipe = Math.floorMod(tag.getInt("SelectedRecipe"), UltraHighPressureInvForgeRecipes.count());
       this.progress = Math.max(0, Math.min(this.recipe().ticks(), tag.getInt("Progress")));
+      this.cachedRecipeIndex = -1;
+      this.inputsDirty = true;
    }
 
    private boolean canOutput(ItemStack result) {
@@ -230,26 +269,4 @@ public final class UltraHighPressureInvForgeBlockEntity extends BlockEntity impl
       }
    }
 
-   private final class TrackedEnergyStorage extends EnergyStorage {
-      private TrackedEnergyStorage() {
-         super(100000, 5000, 0);
-      }
-
-      private void setStored(int value) {
-         this.energy = Math.max(0, Math.min(this.capacity, value));
-      }
-
-      private void consume(int value) {
-         this.energy = Math.max(0, this.energy - value);
-      }
-
-      public int receiveEnergy(int amount, boolean simulate) {
-         int accepted = super.receiveEnergy(amount, simulate);
-         if (accepted > 0 && !simulate) {
-            UltraHighPressureInvForgeBlockEntity.this.setChanged();
-         }
-
-         return accepted;
-      }
-   }
 }

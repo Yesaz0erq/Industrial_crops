@@ -4,20 +4,11 @@ import com.industrialcrops.block.entity.BioEnergyMachineBlockEntity;
 import com.industrialcrops.screen.BioEnergyMenu;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
 public final class BioEnergyScreen extends UpgradeableMachineScreen<BioEnergyMenu> {
-    private static final ResourceLocation SIDE_CONFIG_ICON = IndustrialGuiStyle.containerTexture("side_configuration");
-    private static final int CONFIG_PANEL_WIDTH = 60;
-    private static final int CONFIG_PANEL_HEIGHT = 81;
-    private final Button[] sideButtons = new Button[BioEnergyMenu.RELATIVE_SIDE_COUNT];
-    private Button configTab;
-    private Button allOnButton;
-    private Button allOffButton;
-    private boolean configPanelOpen;
+    private final EnergySideConfigPanel sideConfig = new EnergySideConfigPanel();
 
     public BioEnergyScreen(BioEnergyMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -30,39 +21,14 @@ public final class BioEnergyScreen extends UpgradeableMachineScreen<BioEnergyMen
         super.init();
         titleLabelX = Math.max(8, (imageWidth - font.width(title)) / 2);
         if (menu.kind() != BioEnergyMachineBlockEntity.Kind.BATTERY) return;
-        configTab = addRenderableWidget(Button.builder(Component.empty(), ignored -> {
-            configPanelOpen = !configPanelOpen;
-            refreshConfigButtons();
-        }).bounds(leftPos - 20, topPos + 19, 20, 20).build());
-        int panelX = leftPos - 80;
-        int panelY = topPos + 19;
-        for (int relativeSide = 0; relativeSide < BioEnergyMenu.RELATIVE_SIDE_COUNT; relativeSide++) {
-            int position = switch (relativeSide) {
-                case 0 -> 1;
-                case 1 -> 7;
-                case 2 -> 4;
-                case 3 -> 6;
-                case 4 -> 3;
-                case 5 -> 5;
-                default -> 0;
-            };
-            final int side = relativeSide;
-            sideButtons[side] = addRenderableWidget(Button.builder(Component.empty(), ignored -> toggleSide(side))
-                    .bounds(panelX + 3 + position % 3 * 18, panelY + 3 + position / 3 * 18, 18, 18).build());
-            sideButtons[side].setAlpha(0.0F);
-        }
-        allOnButton = addRenderableWidget(Button.builder(Component.empty(),
-                ignored -> setAllSides(true)).bounds(panelX + 3, panelY + 58, 27, 18).build());
-        allOffButton = addRenderableWidget(Button.builder(Component.empty(),
-                ignored -> setAllSides(false)).bounds(panelX + 30, panelY + 58, 27, 18).build());
-        allOnButton.setAlpha(0.0F);
-        allOffButton.setAlpha(0.0F);
-        refreshConfigButtons();
+        sideConfig.init(leftPos, topPos, this::addRenderableWidget,
+                sideConfig::refreshVisibility, this::toggleSide, this::setAllSides);
+        sideConfig.refreshVisibility();
     }
 
     @Override protected void containerTick() {
         super.containerTick();
-        refreshConfigButtons();
+        sideConfig.refreshVisibility();
     }
 
     @Override protected boolean supportsUpgradeDrawer() {
@@ -153,8 +119,8 @@ public final class BioEnergyScreen extends UpgradeableMachineScreen<BioEnergyMen
             drawWorkPanel(graphics, leftPos + 44, topPos + 21, 88, 42);
             drawInsetPanel(graphics, leftPos + 48, topPos + 25, 80, 34);
         }
-        if (configPanelOpen) drawCommonPanel(graphics, leftPos - 80, topPos + 19,
-                CONFIG_PANEL_WIDTH, CONFIG_PANEL_HEIGHT);
+        if (sideConfig.isOpen()) drawCommonPanel(graphics, leftPos - 80, topPos + 19,
+                EnergySideConfigPanel.PANEL_WIDTH, EnergySideConfigPanel.PANEL_HEIGHT);
         int firstMeterX = leftPos + imageWidth + 2;
         int secondMeterX = firstMeterX + IndustrialGuiStyle.VERTICAL_METER_WIDTH + 2;
         drawCommonPanel(graphics, firstMeterX - 2, topPos + 10,
@@ -227,15 +193,11 @@ public final class BioEnergyScreen extends UpgradeableMachineScreen<BioEnergyMen
         renderBackground(graphics, mouseX, mouseY, tick);
         super.render(graphics, mouseX, mouseY, tick);
         renderUpgradeTab(graphics, mouseX, mouseY);
-        if (configTab != null) {
-            graphics.blit(SIDE_CONFIG_ICON, configTab.getX() + 2, configTab.getY() + 2,
-                    0, 0, 16, 16, 16, 16);
-            if (configPanelOpen) {
-                graphics.fill(configTab.getX(), configTab.getY(), configTab.getX() + 20, configTab.getY() + 1, 0xFF62E6A7);
-                graphics.fill(configTab.getX(), configTab.getY(), configTab.getX() + 1, configTab.getY() + 20, 0xFF62E6A7);
-            }
-        }
-        drawConfigButtons(graphics);
+        sideConfig.renderTabAndButtons(graphics, side -> switch (menu.relativeEnergySideMode(side)) {
+            case OUTPUT -> 0xFF9B2535;
+            case INPUT -> 0xFF285F9B;
+            case NONE -> 0xFF3A3D40;
+        });
         if (menu.kind() == BioEnergyMachineBlockEntity.Kind.INCINERATOR
                 && mouseX >= leftPos + imageWidth + 2
                 && mouseX < leftPos + imageWidth + 2 + IndustrialGuiStyle.VERTICAL_METER_WIDTH
@@ -258,89 +220,12 @@ public final class BioEnergyScreen extends UpgradeableMachineScreen<BioEnergyMen
                     menu.residue(), menu.residueCapacity())), mouseX, mouseY);
         }
         renderTooltip(graphics, mouseX, mouseY);
-        renderConfigTooltips(graphics, mouseX, mouseY);
-    }
-
-    private void refreshConfigButtons() {
-        for (int side = 0; side < sideButtons.length; side++) {
-            Button button = sideButtons[side];
-            if (button != null) {
-                button.visible = configPanelOpen;
-            }
-        }
-        if (allOnButton != null) allOnButton.visible = configPanelOpen;
-        if (allOffButton != null) allOffButton.visible = configPanelOpen;
-    }
-
-    private void drawConfigButtons(GuiGraphics graphics) {
-        if (!configPanelOpen) return;
-        for (int side = 0; side < sideButtons.length; side++) {
-            Button button = sideButtons[side];
-            if (button != null) {
-                int color = switch (menu.relativeEnergySideMode(side)) {
-                    case OUTPUT -> 0xFF9B2535;
-                    case INPUT -> 0xFF285F9B;
-                    case NONE -> 0xFF3A3D40;
-                };
-                drawMekanismButton(graphics, button, color);
-            }
-        }
-        if (allOnButton != null) drawMekanismButton(graphics, allOnButton, 0xFF238E4C);
-        if (allOffButton != null) drawMekanismButton(graphics, allOffButton, 0xFFA52330);
-    }
-
-    private static void drawMekanismButton(GuiGraphics graphics, Button button, int color) {
-        int x = button.getX();
-        int y = button.getY();
-        int right = x + button.getWidth();
-        int bottom = y + button.getHeight();
-        graphics.fill(x, y, right, bottom, 0xFF454747);
-        graphics.fill(x + 1, y + 1, right - 1, bottom - 1, 0xFFB4B8B8);
-        graphics.fill(x + 2, y + 2, right - 2, bottom - 2, color);
-        graphics.fill(x + 2, y + 2, right - 2, y + 3, adjustColor(color, 28));
-        graphics.fill(x + 2, y + 3, x + 3, bottom - 2, adjustColor(color, 18));
-        graphics.fill(x + 2, bottom - 3, right - 2, bottom - 2, adjustColor(color, -32));
-        graphics.fill(right - 3, y + 3, right - 2, bottom - 2, adjustColor(color, -32));
-        if (button.isHovered()) {
-            graphics.fill(x, y, right, y + 1, 0xFFF3F1EB);
-            graphics.fill(x, y, x + 1, bottom, 0xFFF3F1EB);
-        }
-    }
-
-    private static int adjustColor(int color, int amount) {
-        int r = Math.max(0, Math.min(255, (color >> 16 & 255) + amount));
-        int g = Math.max(0, Math.min(255, (color >> 8 & 255) + amount));
-        int b = Math.max(0, Math.min(255, (color & 255) + amount));
-        return 0xFF000000 | r << 16 | g << 8 | b;
-    }
-
-    private String worldSideKey(int relativeSide) {
-        return "gui.industrialcrops.world_side." + menu.worldDirectionForRelative(relativeSide).getName();
-    }
-
-    private void renderConfigTooltips(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (configTab != null && configTab.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.side_config"), mouseX, mouseY);
-            return;
-        }
-        if (!configPanelOpen) return;
-        for (int side = 0; side < sideButtons.length; side++) {
-            Button button = sideButtons[side];
-            if (button != null && button.isMouseOver(mouseX, mouseY)) {
-                String key = switch (menu.relativeEnergySideMode(side)) {
-                    case OUTPUT -> "gui.industrialcrops.energy_side.output";
-                    case INPUT -> "gui.industrialcrops.energy_side.input";
-                    case NONE -> "gui.industrialcrops.energy_side.disabled";
-                };
-                graphics.renderTooltip(font, Component.translatable(key,
-                        Component.translatable(worldSideKey(side))), mouseX, mouseY);
-                return;
-            }
-        }
-        if (allOnButton != null && allOnButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.side_config.all_on"), mouseX, mouseY);
-        } else if (allOffButton != null && allOffButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.side_config.all_off"), mouseX, mouseY);
+        if (!sideConfig.renderTabTooltip(graphics, font, mouseX, mouseY)) {
+            sideConfig.renderPanelTooltips(graphics, font, mouseX, mouseY, side -> switch (menu.relativeEnergySideMode(side)) {
+                case OUTPUT -> "gui.industrialcrops.energy_side.output";
+                case INPUT -> "gui.industrialcrops.energy_side.input";
+                case NONE -> "gui.industrialcrops.energy_side.disabled";
+            }, menu::worldDirectionForRelative);
         }
     }
 

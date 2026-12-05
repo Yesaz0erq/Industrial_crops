@@ -6,6 +6,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
@@ -20,17 +21,29 @@ public final class CuriosIntegration {
     }
 
     public static boolean isEquipped(LivingEntity entity, Item item) {
-        return CuriosApi.getCuriosInventory(entity)
-                .map(inventory -> inventory.findFirstCurio(stack -> stack.is(item)).isPresent()).orElse(false);
+        return visitStacks(entity, false, stack -> stack.is(item));
+    }
+
+    public static boolean visitStacks(LivingEntity entity, boolean carroteSlotOnly, Predicate<ItemStack> visitor) {
+        var inventory = CuriosApi.getCuriosInventory(entity).orElse(null);
+        if (inventory == null) return false;
+        for (var entry : inventory.getCurios().entrySet()) {
+            if (carroteSlotOnly && !entry.getKey().equals("carrote")) continue;
+            var slots = entry.getValue().getStacks();
+            for (int i = 0; i < slots.getSlots(); i++) {
+                ItemStack stack = slots.getStackInSlot(i);
+                if (!stack.isEmpty() && visitor.test(stack)) return true;
+            }
+        }
+        return false;
     }
 
     public static List<ItemStack> stacks(LivingEntity entity, boolean carroteSlotOnly) {
         List<ItemStack> result = new ArrayList<>();
-        CuriosApi.getCuriosInventory(entity).ifPresent(inventory -> inventory.getCurios().forEach((id, handler) -> {
-            if (carroteSlotOnly && !id.equals("carrote")) return;
-            var slots = handler.getStacks();
-            for (int i = 0; i < slots.getSlots(); i++) result.add(slots.getStackInSlot(i));
-        }));
+        visitStacks(entity, carroteSlotOnly, stack -> {
+            result.add(stack);
+            return false;
+        });
         return result;
     }
 }

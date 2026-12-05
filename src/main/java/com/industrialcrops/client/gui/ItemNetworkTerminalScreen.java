@@ -27,6 +27,8 @@ public final class ItemNetworkTerminalScreen extends IndustrialContainerScreen<I
 
     private EditBox searchBox;
     private boolean draggingScrollbar;
+    private int lastSentOffset = -1;
+    private String lastSentQuery = "";
 
     public ItemNetworkTerminalScreen(ItemNetworkTerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -51,7 +53,14 @@ public final class ItemNetworkTerminalScreen extends IndustrialContainerScreen<I
         searchBox.setMaxLength(64);
         searchBox.setTextColor(IndustrialGuiStyle.TEXT);
         searchBox.setTextColorUneditable(IndustrialGuiStyle.MUTED_TEXT);
-        searchBox.setResponder(value -> PacketDistributor.sendToServer(new StorageSearchPayload(value)));
+        searchBox.setResponder(value -> {
+            String normalized = value == null ? "" : value.strip().toLowerCase(java.util.Locale.ROOT);
+            if (normalized.length() > 64) normalized = normalized.substring(0, 64);
+            if (normalized.equals(lastSentQuery)) return;
+            lastSentQuery = normalized;
+            lastSentOffset = 0;
+            PacketDistributor.sendToServer(new StorageSearchPayload(normalized));
+        });
     }
 
     @Override
@@ -148,6 +157,7 @@ public final class ItemNetworkTerminalScreen extends IndustrialContainerScreen<I
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         boolean handled = draggingScrollbar;
         draggingScrollbar = false;
+        lastSentOffset = -1;
         return handled || super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -187,8 +197,16 @@ public final class ItemNetworkTerminalScreen extends IndustrialContainerScreen<I
     private void setOffset(int offset) {
         if (minecraft == null || minecraft.gameMode == null) return;
         int target = Math.max(0, Math.min(menu.totalPages() - 1, offset));
+        if (target == lastSentOffset || (lastSentOffset < 0 && target == menu.page())) return;
+        lastSentOffset = target;
         minecraft.gameMode.handleInventoryButtonClick(
                 menu.containerId, ItemNetworkTerminalMenu.BUTTON_SET_PAGE_BASE + target);
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (!draggingScrollbar) lastSentOffset = -1;
     }
 
     private static void drawSelection(GuiGraphics graphics, int x, int y) {

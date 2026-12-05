@@ -11,6 +11,7 @@ import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.ItemStack;
 
 public final class WirelessEnergyTransmitterMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private final WirelessEnergyTransmitterBlockEntity machine;
     private final BlockPos pos;
     private final ContainerData data;
@@ -38,7 +39,7 @@ public final class WirelessEnergyTransmitterMenu extends AbstractContainerMenu {
         return true;
     }
     @Override public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.WIRELESS_ENERGY_TRANSMITTER.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.WIRELESS_ENERGY_TRANSMITTER.get());
     }
     @Override public ItemStack quickMoveStack(Player player, int index) { return ItemStack.EMPTY; }
 }

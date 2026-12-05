@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "IRI",
+    "IMI",
+    "ICI"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "M": {
+      "item": "industrialcrops:mixer"
+    },
+    "C": {
+      "item": "industrialcrops:iron_device_casing"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "industrialcrops:iron_mixer"
+  }
+}

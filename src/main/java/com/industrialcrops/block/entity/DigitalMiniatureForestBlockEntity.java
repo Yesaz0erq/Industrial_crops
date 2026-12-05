@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.basic_pipe.PipeTransferUtil;
@@ -8,7 +9,9 @@ import com.industrialcrops.machine.SpeedUpgradeHelper;
 import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.screen.DigitalMiniatureForestMenu;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -36,18 +39,20 @@ public final class DigitalMiniatureForestBlockEntity extends BlockEntity impleme
     private static final int ENERGY_PER_BASE_TICK = 10;
     private static final int RECEIVE_RATE = PoweredMachineSupport.GOLD_INPUT;
 
+    private static final Direction[] DIRECTIONS = Direction.values();
+
     private final ItemStackHandler inventory = new ItemStackHandler(UPGRADE_COUNT) {
         @Override public boolean isItemValid(int slot, ItemStack stack) { return SpeedUpgradeHelper.isSpeedUpgrade(stack); }
         @Override protected void onContentsChanged(int slot) { setChanged(); }
     };
-    private final TrackedEnergyStorage energy = new TrackedEnergyStorage();
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, RECEIVE_RATE, this::setChanged);
     private ItemStack activeSapling = ItemStack.EMPTY;
     private int progress;
-    // The terminal lookup is intentionally cached for one tick only. This
-    // keeps repeated client/menu state queries cheap while still observing
-    // pipe changes on the next server tick.
+    // Cache both the same-tick lookup result and the shortest pipe path so
+    // connected terminals validate in O(path length) while observing changes next tick.
     private long terminalLookupTick = Long.MIN_VALUE;
     private @Nullable BlockPos cachedTerminalPos;
+    private @Nullable BlockPos[] cachedTerminalPath;
     private final ContainerData data = new ContainerData() {
         @Override public int get(int index) {
             return switch (index) {
@@ -76,8 +81,9 @@ public final class DigitalMiniatureForestBlockEntity extends BlockEntity impleme
     public static void tick(Level level, BlockPos pos, BlockState state, DigitalMiniatureForestBlockEntity forest) {
         if (level.isClientSide()) return;
         PoweredMachineSupport.pullEnergy(level, pos, forest.energy, RECEIVE_RATE);
-        ItemNetworkTerminalBlockEntity terminal = forest.findConnectedTerminal();
+        ItemNetworkTerminalBlockEntity terminal = null;
         if (forest.activeSapling.isEmpty()) {
+            terminal = forest.findConnectedTerminal();
             if (terminal == null) return;
             forest.activeSapling = terminal.extractOneMatching(DigitalMiniatureForestBlockEntity::isSupportedSapling);
             if (forest.activeSapling.isEmpty()) return;
@@ -85,6 +91,7 @@ public final class DigitalMiniatureForestBlockEntity extends BlockEntity impleme
             forest.setChanged();
         }
         if (forest.progress >= PROCESS_TICKS) {
+            if (terminal == null) terminal = forest.findConnectedTerminal();
             if (terminal != null) forest.finishTree(terminal);
             return;
         }
@@ -94,7 +101,10 @@ public final class DigitalMiniatureForestBlockEntity extends BlockEntity impleme
         if (forest.energy.getEnergyStored() < cost) return;
         forest.energy.consume(cost);
         forest.progress += advance;
-        if (forest.progress >= PROCESS_TICKS && terminal != null) forest.finishTree(terminal);
+        if (forest.progress >= PROCESS_TICKS) {
+            if (terminal == null) terminal = forest.findConnectedTerminal();
+            if (terminal != null) forest.finishTree(terminal);
+        }
         forest.setChanged();
     }
 
@@ -143,28 +153,68 @@ public final class DigitalMiniatureForestBlockEntity extends BlockEntity impleme
         if (level == null) return null;
         long gameTime = level.getGameTime();
         if (terminalLookupTick == gameTime) {
-            if (cachedTerminalPos == null) return null;
+            if (cachedTerminalPos == null || !level.hasChunkAt(cachedTerminalPos)) return null;
             BlockEntity cached = level.getBlockEntity(cachedTerminalPos);
             return cached instanceof ItemNetworkTerminalBlockEntity terminal ? terminal : null;
         }
         terminalLookupTick = gameTime;
+        ItemNetworkTerminalBlockEntity validated = validateCachedTerminalPath();
+        if (validated != null) {
+            cachedTerminalPos = validated.getBlockPos();
+            return validated;
+        }
         cachedTerminalPos = null;
+        cachedTerminalPath = null;
         ArrayDeque<BlockPos> queue = new ArrayDeque<>(); Set<BlockPos> visited = new HashSet<>();
+        Map<BlockPos, BlockPos> parent = new HashMap<>();
         queue.add(worldPosition); visited.add(worldPosition);
         while (!queue.isEmpty() && visited.size() <= 512) {
             BlockPos current = queue.removeFirst();
-            for (Direction direction : Direction.values()) {
+            for (Direction direction : DIRECTIONS) {
                 BlockPos next = current.relative(direction);
                 if (!level.hasChunkAt(next) || !visited.add(next)) continue;
-                BlockEntity entity = level.getBlockEntity(next);
-                if (entity instanceof ItemNetworkTerminalBlockEntity terminal) {
+                BlockState nextState = level.getBlockState(next);
+                if (PipeTransferUtil.isPipe(nextState)) {
+                    parent.put(next, current);
+                    queue.addLast(next);
+                } else if (nextState.hasBlockEntity()
+                        && level.getBlockEntity(next) instanceof ItemNetworkTerminalBlockEntity terminal) {
                     cachedTerminalPos = next.immutable();
+                    cachedTerminalPath = buildPath(parent, current, cachedTerminalPos);
                     return terminal;
                 }
-                if (PipeTransferUtil.isPipe(level.getBlockState(next))) queue.addLast(next);
             }
         }
         return null;
+    }
+
+    private @Nullable ItemNetworkTerminalBlockEntity validateCachedTerminalPath() {
+        BlockPos[] path = cachedTerminalPath;
+        if (level == null || path == null || path.length == 0) return null;
+        int last = path.length - 1;
+        for (int i = 0; i < last; i++) {
+            BlockPos pipePos = path[i];
+            if (!level.hasChunkAt(pipePos) || !PipeTransferUtil.isPipe(level.getBlockState(pipePos))) return null;
+        }
+        BlockPos targetPos = path[last];
+        if (!level.hasChunkAt(targetPos)) return null;
+        BlockEntity entity = level.getBlockEntity(targetPos);
+        return entity instanceof ItemNetworkTerminalBlockEntity terminal ? terminal : null;
+    }
+
+    private BlockPos[] buildPath(Map<BlockPos, BlockPos> parent, BlockPos beforeTarget, BlockPos targetPos) {
+        int len = 1;
+        for (BlockPos cursor = beforeTarget; !cursor.equals(worldPosition); cursor = parent.get(cursor)) {
+            if (cursor == null) return new BlockPos[]{ targetPos };
+            len++;
+        }
+        BlockPos[] path = new BlockPos[len];
+        path[len - 1] = targetPos;
+        int idx = len - 2;
+        for (BlockPos cursor = beforeTarget; idx >= 0; cursor = parent.get(cursor)) {
+            path[idx--] = cursor.immutable();
+        }
+        return path;
     }
     @Override public Component getDisplayName() { return Component.translatable("block.industrialcrops.digital_miniature_forest"); }
     @Override public @Nullable AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
@@ -182,12 +232,4 @@ public final class DigitalMiniatureForestBlockEntity extends BlockEntity impleme
         activeSapling = tag.contains("ActiveSapling") ? ItemStack.parseOptional(registries, tag.getCompound("ActiveSapling")) : ItemStack.EMPTY;
     }
     private record TreeYield(net.minecraft.world.item.Item log, int count) { }
-    private final class TrackedEnergyStorage extends EnergyStorage {
-        private TrackedEnergyStorage() { super(ENERGY_CAPACITY, RECEIVE_RATE, 0); }
-        private void setStored(int value) { energy = Math.max(0, Math.min(capacity, value)); }
-        private void consume(int value) { energy = Math.max(0, energy - value); }
-        @Override public int receiveEnergy(int amount, boolean simulate) {
-            int accepted = super.receiveEnergy(amount, simulate); if (accepted > 0 && !simulate) setChanged(); return accepted;
-        }
-    }
 }

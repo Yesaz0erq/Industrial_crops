@@ -16,7 +16,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 
-public final class ElectricFurnaceMenu extends AbstractContainerMenu {
+public final class ElectricFurnaceMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int UPGRADE_X = -58, UPGRADE_Y = 24, UPGRADE_SPACING = 18;
     private static final int MACHINE_SLOTS = 10;
     private final ElectricFurnaceBlockEntity furnace;
@@ -62,6 +63,6 @@ public final class ElectricFurnaceMenu extends AbstractContainerMenu {
         else if(!moveItemStackTo(stack,0,6,false))return ItemStack.EMPTY;
         if(stack.isEmpty())slot.set(ItemStack.EMPTY);else slot.setChanged();return stack.getCount()==copy.getCount()?ItemStack.EMPTY:copy;
     }
-    @Override public boolean stillValid(Player player){return stillValid(ContainerLevelAccess.create(player.level(),pos),player,ModBlocks.ELECTRIC_FURNACE.get());}
+    @Override public boolean stillValid(Player player){return stillValid(this.levelAccess.get(player.level(),pos),player,ModBlocks.ELECTRIC_FURNACE.get());}
     private static ElectricFurnaceBlockEntity read(Inventory inv,FriendlyByteBuf buffer){BlockEntity be=inv.player.level().getBlockEntity(buffer.readBlockPos());if(be instanceof ElectricFurnaceBlockEntity f)return f;throw new IllegalStateException("Missing electric furnace");}
 }

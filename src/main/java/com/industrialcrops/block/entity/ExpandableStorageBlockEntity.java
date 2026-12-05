@@ -39,14 +39,53 @@ public class ExpandableStorageBlockEntity extends AdvancedIndustrialStorageBlock
         return stack.getItem() instanceof ExpandableStorageComponentItem component ? component.itemTypes() : 0;
     }
 
+    private int cachedSlotLimit;
+    private final Map<Integer, List<Integer>> typeIndex = new HashMap<>();
+    private final int[] indexedHash = new int[STORAGE_SLOT_COUNT];
+    private final boolean[] indexedPresent = new boolean[STORAGE_SLOT_COUNT];
+    private boolean typeIndexDirty = true;
+
+    @Override
+    protected void onCellInventoryChanged() {
+        super.onCellInventoryChanged();
+        typeIndexDirty = true;
+    }
+
+    @Override
+    protected void onStorageReloaded() {
+        typeIndexDirty = true;
+    }
+
+    @Override
+    protected void refreshCellStats() {
+        int types = 0;
+        int limit = 0;
+        for (int cell = 0; cell < CELL_SLOT_COUNT; cell++) {
+            ItemStack stack = getCellInventory().getStackInSlot(cell);
+            if (stack.getItem() instanceof ExpandableStorageComponentItem component) {
+                types += component.itemTypes();
+                limit = Math.max(limit, component.perTypeLimit());
+            }
+        }
+        cachedUnlockedSlots = Math.min(STORAGE_SLOT_COUNT, types);
+        cachedSlotLimit = limit;
+        cellStatsDirty = false;
+    }
+
     @Override
     public int getUnlockedStorageSlots() {
-        return unlockedTypesWithout(-1);
+        if (cellStatsDirty) {
+            refreshCellStats();
+        }
+        return cachedUnlockedSlots;
     }
 
     @Override
     public int getStorageSlotLimit() {
-        return perTypeLimitWithout(-1);
+        if (cellStatsDirty) {
+            refreshCellStats();
+        }
+        return cachedSlotLimit;
     }
 
     @Override
@@ -69,15 +108,61 @@ public class ExpandableStorageBlockEntity extends AdvancedIndustrialStorageBlock
         return existing < 0 || existing == slot;
     }
 
-    // ---- item type -> slot index (rebuilt lazily after any change) ----
-
-    private final Map<Integer, List<Integer>> typeIndex = new HashMap<>();
-    private boolean typeIndexDirty = true;
+    @Override
+    public int insertIntoStorage(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        int existing = findSlotOfType(stack);
+        if (existing >= 0) {
+            return insertIntoStorageSlot(existing, stack);
+        }
+        int unlocked = getUnlockedStorageSlots();
+        for (int slot = 0; slot < unlocked; slot++) {
+            if (getStorageStack(slot).isEmpty()) {
+                return insertIntoStorageSlot(slot, stack);
+            }
+        }
+        return 0;
+    }
 
     @Override
-    public void setChanged() {
-        typeIndexDirty = true;
-        super.setChanged();
+    protected void onStorageSlotChanged(int slot) {
+        if (typeIndexDirty || slot < 0 || slot >= STORAGE_SLOT_COUNT) return;
+        ItemStack current = getStorageStack(slot);
+        if (current.isEmpty()) {
+            removeFromTypeIndex(slot);
+            return;
+        }
+        if (slot >= getUnlockedStorageSlots()) {
+            removeFromTypeIndex(slot);
+            return;
+        }
+        int hash = ItemStack.hashItemAndComponents(current);
+        if (indexedPresent[slot] && indexedHash[slot] == hash) {
+            return;
+        }
+        removeFromTypeIndex(slot);
+        typeIndex.computeIfAbsent(hash, key -> new ArrayList<>(1)).add(slot);
+        indexedHash[slot] = hash;
+        indexedPresent[slot] = true;
+    }
+
+    private void removeFromTypeIndex(int slot) {
+        if (!indexedPresent[slot]) return;
+        int oldHash = indexedHash[slot];
+        List<Integer> bucket = typeIndex.get(oldHash);
+        if (bucket != null) {
+            for (int i = 0, size = bucket.size(); i < size; i++) {
+                if (bucket.get(i) == slot) {
+                    bucket.remove(i);
+                    break;
+                }
+            }
+            if (bucket.isEmpty()) {
+                typeIndex.remove(oldHash);
+            }
+        }
+        indexedPresent[slot] = false;
+        indexedHash[slot] = 0;
     }
 
     @Override
@@ -90,18 +175,23 @@ public class ExpandableStorageBlockEntity extends AdvancedIndustrialStorageBlock
     public int findSlotOfType(ItemStack stack) {
         if (typeIndexDirty) {
             typeIndex.clear();
+            java.util.Arrays.fill(indexedPresent, false);
             int unlocked = getUnlockedStorageSlots();
             for (int slot = 0; slot < unlocked; slot++) {
                 ItemStack stored = getStorageStack(slot);
                 if (!stored.isEmpty()) {
-                    typeIndex.computeIfAbsent(ItemStack.hashItemAndComponents(stored), key -> new ArrayList<>()).add(slot);
+                    int hash = ItemStack.hashItemAndComponents(stored);
+                    typeIndex.computeIfAbsent(hash, key -> new ArrayList<>(1)).add(slot);
+                    indexedHash[slot] = hash;
+                    indexedPresent[slot] = true;
                 }
             }
             typeIndexDirty = false;
         }
         List<Integer> candidates = typeIndex.get(ItemStack.hashItemAndComponents(stack));
         if (candidates != null) {
-            for (int slot : candidates) {
+            for (int i = 0, size = candidates.size(); i < size; i++) {
+                int slot = candidates.get(i);
                 if (ItemStack.isSameItemSameComponents(getStorageStack(slot), stack)) return slot;
             }
         }

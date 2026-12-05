@@ -117,6 +117,10 @@ public final class ManipulatorRecipes {
         return advanced ? ALL_RECIPES : BASIC_RECIPES;
     }
 
+    public static List<ManipulatorRecipeDisplay> advancedOnly() {
+        return ADVANCED_RECIPES;
+    }
+
     public static ManipulatorRecipeDisplay matterDigitizer() {
         return new ManipulatorRecipeDisplay(List.of(
                 ManipulatorIngredient.ofItem(ModBlocks.PROCESSOR_GOLD_DEVICE_CASING.asItem(), 1),

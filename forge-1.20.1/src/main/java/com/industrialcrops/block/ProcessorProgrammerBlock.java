@@ -46,6 +46,7 @@ public final class ProcessorProgrammerBlock extends BaseEntityBlock {
             BlockState state,
             BlockEntityType<T> type
     ) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.PROCESSOR_PROGRAMMER.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) -> ProcessorProgrammerBlockEntity.tick(
                         tickerLevel, tickerPos, tickerState, (ProcessorProgrammerBlockEntity) blockEntity)

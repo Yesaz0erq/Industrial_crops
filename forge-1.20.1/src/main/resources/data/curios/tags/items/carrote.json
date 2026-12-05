@@ -26,6 +26,13 @@
     "carrote_curios:ammo_carrote",
     "carrote_curios:breach_carrote",
     "carrote_curios:armor_piercing_carrote",
-    "carrote_curios:expel_carrote"
+    "carrote_curios:expel_carrote",
+    "carrote_curios:fire_protection_carrote",
+    "carrote_curios:swift_carrote",
+    "carrote_curios:haste_carrote",
+    "carrote_curios:magnet_carrote",
+    "carrote_curios:reach_carrote",
+    "carrote_curios:vampire_carrote",
+    "carrote_curios:purify_carrote"
   ]
 }

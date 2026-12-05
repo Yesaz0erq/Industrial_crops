@@ -91,14 +91,26 @@ public final class CrystalWorkbenchRecipes {
       };
    }
 
-   private static CrystalWorkbenchRecipes.Recipe space(String pattern, Item result, FluidStack fluid) {
-      ArrayList<ItemStack> inputs = new ArrayList<>();
+   @FunctionalInterface
+   private interface KeyResolver {
+      ItemStack resolve(char key);
+   }
 
-      for (char key : pattern.toCharArray()) {
-         inputs.add(spaceKey(key));
+   private static CrystalWorkbenchRecipes.Recipe shaped(String pattern, ItemLike result, FluidStack fluid, KeyResolver resolver) {
+      int len = pattern.length();
+      ArrayList<ItemStack> inputs = new ArrayList<>(len);
+      for (int i = 0; i < len; i++) {
+         inputs.add(resolver.resolve(pattern.charAt(i)));
       }
-
       return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack(result), fluid);
+   }
+
+   private static CrystalWorkbenchRecipes.Recipe shaped(String pattern, ItemLike result, KeyResolver resolver) {
+      return shaped(pattern, result, FluidStack.EMPTY, resolver);
+   }
+
+   private static CrystalWorkbenchRecipes.Recipe space(String pattern, Item result, FluidStack fluid) {
+      return shaped(pattern, result, fluid, CrystalWorkbenchRecipes::spaceKey);
    }
 
    private static CrystalWorkbenchRecipes.Recipe satelliteReceiver() {
@@ -133,19 +145,15 @@ public final class CrystalWorkbenchRecipes {
                        " RCR " +
                        "  U  " +
                        " AAA ";
-      ArrayList<ItemStack> inputs = new ArrayList<>(25);
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
-            case 'A' -> new ItemStack(ModItems.TYCON_PRESSURIZED_INGOT.get());
-            case 'P' -> new ItemStack(Items.PISTON);
-            case 'O' -> new ItemStack(Items.OBSERVER);
-            case 'R' -> new ItemStack(Items.REDSTONE);
-            case 'C' -> new ItemStack(ModItems.AP_STEEL_CASING.get());
-            case 'U' -> new ItemStack(ModItems.AUTOMATIC_COMPONENT.get());
-            default -> ItemStack.EMPTY;
-         });
-      }
-      return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack(ModItems.STRUCTURE_BUILDER.get()), FluidStack.EMPTY);
+      return shaped(pattern, ModItems.STRUCTURE_BUILDER.get(), key -> switch (key) {
+         case 'A' -> new ItemStack(ModItems.TYCON_PRESSURIZED_INGOT.get());
+         case 'P' -> new ItemStack(Items.PISTON);
+         case 'O' -> new ItemStack(Items.OBSERVER);
+         case 'R' -> new ItemStack(Items.REDSTONE);
+         case 'C' -> new ItemStack(ModItems.AP_STEEL_CASING.get());
+         case 'U' -> new ItemStack(ModItems.AUTOMATIC_COMPONENT.get());
+         default -> ItemStack.EMPTY;
+      });
    }
 
    /**
@@ -159,29 +167,22 @@ public final class CrystalWorkbenchRecipes {
     * </pre>
     */
    private static CrystalWorkbenchRecipes.Recipe superCompressor() {
-      String pattern = "AAAAAAPCPAACKCAAPCPAAAAAA";
-      ArrayList<ItemStack> inputs = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
-            case 'A' -> new ItemStack((ItemLike)ModItems.TYCON_PRESSURIZED_INGOT.get());
-            case 'C' -> new ItemStack((ItemLike)ModItems.CRYSTAL_STEEL_DEVICE_CASING.get());
-            case 'K' -> new ItemStack((ItemLike)ModItems.CROP_COMPRESSOR.get());
-            case 'P' -> new ItemStack(Items.PISTON);
-            default -> ItemStack.EMPTY;
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack((ItemLike)ModItems.SUPER_COMPRESSOR.get()), FluidStack.EMPTY);
+      return shaped("AAAAAAPCPAACKCAAPCPAAAAAA", (ItemLike)ModItems.SUPER_COMPRESSOR.get(), key -> switch (key) {
+         case 'A' -> new ItemStack((ItemLike)ModItems.TYCON_PRESSURIZED_INGOT.get());
+         case 'C' -> new ItemStack((ItemLike)ModItems.CRYSTAL_STEEL_DEVICE_CASING.get());
+         case 'K' -> new ItemStack((ItemLike)ModItems.CROP_COMPRESSOR.get());
+         case 'P' -> new ItemStack(Items.PISTON);
+         default -> ItemStack.EMPTY;
+      });
    }
 
    /** Super Crop Cultivator: a glass dome over fertile soil, fed by comet essence and prism pods. */
    private static CrystalWorkbenchRecipes.Recipe superCropCultivator() {
-      String pattern = "GGGGGGKPKGIFCFIIAMAIIIIII";
-      ArrayList<ItemStack> inputs = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
+      return shaped(
+         "GGGGGGKPKGIFCFIIAMAIIIIII",
+         (ItemLike)ModItems.SUPER_CROP_CULTIVATOR.get(),
+         new FluidStack((Fluid)ModFluids.CONCENTRATED_PLASMA_JUICE.get(), 1000),
+         key -> switch (key) {
             case 'G' -> new ItemStack(Items.GLASS);
             case 'K' -> new ItemStack((ItemLike)ModItems.COMET_FRUIT.get());
             case 'P' -> new ItemStack((ItemLike)ModItems.PRISM_POD.get());
@@ -191,13 +192,7 @@ public final class CrystalWorkbenchRecipes {
             case 'A' -> new ItemStack((ItemLike)ModItems.ENERGY_CRYSTAL.get());
             case 'M' -> new ItemStack((ItemLike)ModItems.MELON_MODIFICATION_DEVICE.get());
             default -> ItemStack.EMPTY;
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(
-         List.copyOf(inputs),
-         new ItemStack((ItemLike)ModItems.SUPER_CROP_CULTIVATOR.get()),
-         new FluidStack((Fluid)ModFluids.CONCENTRATED_PLASMA_JUICE.get(), 1000)
+         }
       );
    }
 
@@ -211,46 +206,32 @@ public final class CrystalWorkbenchRecipes {
     * Potions match by effect, so long and strong variants work too.
     */
    private static CrystalWorkbenchRecipes.Recipe omniBucket() {
-      String pattern = "  A   HFW  IBN  SGT   C  ";
-      ArrayList<ItemStack> inputs = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
-            case 'A' -> new ItemStack(Items.BEACON);
-            case 'C' -> new ItemStack(Items.CONDUIT);
-            case 'H' -> PotionContents.createItemStack(Items.POTION, Potions.HEALING);
-            case 'F' -> PotionContents.createItemStack(Items.POTION, Potions.FIRE_RESISTANCE);
-            case 'W' -> PotionContents.createItemStack(Items.POTION, Potions.WATER_BREATHING);
-            case 'I' -> PotionContents.createItemStack(Items.POTION, Potions.INVISIBILITY);
-            case 'N' -> PotionContents.createItemStack(Items.POTION, Potions.NIGHT_VISION);
-            case 'S' -> PotionContents.createItemStack(Items.POTION, Potions.SLOW_FALLING);
-            case 'G' -> new ItemStack(Items.GOLDEN_APPLE);
-            case 'T' -> saturationStew();
-            case 'B' -> new ItemStack(Items.BUCKET);
-            default -> ItemStack.EMPTY;
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack((ItemLike)ModItems.OMNI_BUCKET.get()), FluidStack.EMPTY);
+      return shaped("  A   HFW  IBN  SGT   C  ", (ItemLike)ModItems.OMNI_BUCKET.get(), key -> switch (key) {
+         case 'A' -> new ItemStack(Items.BEACON);
+         case 'C' -> new ItemStack(Items.CONDUIT);
+         case 'H' -> PotionContents.createItemStack(Items.POTION, Potions.HEALING);
+         case 'F' -> PotionContents.createItemStack(Items.POTION, Potions.FIRE_RESISTANCE);
+         case 'W' -> PotionContents.createItemStack(Items.POTION, Potions.WATER_BREATHING);
+         case 'I' -> PotionContents.createItemStack(Items.POTION, Potions.INVISIBILITY);
+         case 'N' -> PotionContents.createItemStack(Items.POTION, Potions.NIGHT_VISION);
+         case 'S' -> PotionContents.createItemStack(Items.POTION, Potions.SLOW_FALLING);
+         case 'G' -> new ItemStack(Items.GOLDEN_APPLE);
+         case 'T' -> saturationStew();
+         case 'B' -> new ItemStack(Items.BUCKET);
+         default -> ItemStack.EMPTY;
+      });
    }
 
    /** Integrated Smelting Furnace: AP steel shell around blast furnaces, electric furnaces and a chest. */
    private static CrystalWorkbenchRecipes.Recipe integratedSmeltingFurnace() {
-      String pattern = "AAAAAAFEFAACKCAAFEFAAAAAA";
-      ArrayList<ItemStack> inputs = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
-            case 'A' -> new ItemStack((ItemLike)ModItems.TYCON_PRESSURIZED_INGOT.get());
-            case 'F' -> new ItemStack(Items.BLAST_FURNACE);
-            case 'E' -> new ItemStack((ItemLike)ModItems.ELECTRIC_FURNACE.get());
-            case 'C' -> new ItemStack((ItemLike)ModItems.AP_STEEL_CASING.get());
-            case 'K' -> new ItemStack(Items.CHEST);
-            default -> ItemStack.EMPTY;
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack((ItemLike)ModItems.INTEGRATED_SMELTING_FURNACE.get()), FluidStack.EMPTY);
+      return shaped("AAAAAAFEFAACKCAAFEFAAAAAA", (ItemLike)ModItems.INTEGRATED_SMELTING_FURNACE.get(), key -> switch (key) {
+         case 'A' -> new ItemStack((ItemLike)ModItems.TYCON_PRESSURIZED_INGOT.get());
+         case 'F' -> new ItemStack(Items.BLAST_FURNACE);
+         case 'E' -> new ItemStack((ItemLike)ModItems.ELECTRIC_FURNACE.get());
+         case 'C' -> new ItemStack((ItemLike)ModItems.AP_STEEL_CASING.get());
+         case 'K' -> new ItemStack(Items.CHEST);
+         default -> ItemStack.EMPTY;
+      });
    }
 
    /**
@@ -264,19 +245,12 @@ public final class CrystalWorkbenchRecipes {
     * </pre>
     */
    private static CrystalWorkbenchRecipes.Recipe ultraHighPressureInvForge() {
-      String pattern = "IIIIIITITIIIEIIITITIIIIII";
-      ArrayList<ItemStack> inputs = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
-            case 'I' -> new ItemStack((ItemLike)ModItems.INV_INGOT.get());
-            case 'T' -> new ItemStack((ItemLike)ModItems.TYCON_INGOT.get());
-            case 'E' -> new ItemStack((ItemLike)ModItems.ELECTRIC_FURNACE.get());
-            default -> ItemStack.EMPTY;
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack((ItemLike)ModItems.ULTRA_HIGH_PRESSURE_INV_FORGE.get()), FluidStack.EMPTY);
+      return shaped("IIIIIITITIIIEIIITITIIIIII", (ItemLike)ModItems.ULTRA_HIGH_PRESSURE_INV_FORGE.get(), key -> switch (key) {
+         case 'I' -> new ItemStack((ItemLike)ModItems.INV_INGOT.get());
+         case 'T' -> new ItemStack((ItemLike)ModItems.TYCON_INGOT.get());
+         case 'E' -> new ItemStack((ItemLike)ModItems.ELECTRIC_FURNACE.get());
+         default -> ItemStack.EMPTY;
+      });
    }
 
    private static ItemStack saturationStew() {
@@ -319,24 +293,18 @@ public final class CrystalWorkbenchRecipes {
    }
 
    private static CrystalWorkbenchRecipes.Recipe wireless() {
-      String pattern = " C C C E C C C  IBI IIDII";
-      ArrayList<ItemStack> ingredients = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         ingredients.add(switch (key) {
+      return shaped(
+         " C C C E C C C  IBI IIDII",
+         (ItemLike)ModItems.WIRELESS_ENERGY_TRANSMITTER.get(),
+         new FluidStack((Fluid)ModFluids.CONCENTRATED_PLASMA_JUICE.get(), 1000),
+         key -> switch (key) {
             case 'B' -> new ItemStack(Items.BEACON);
             case 'C' -> new ItemStack((ItemLike)ModItems.COMET_FRUIT.get());
             case 'D' -> new ItemStack((ItemLike)ModItems.AUTOMATIC_COMPONENT.get());
             case 'E' -> new ItemStack(Items.ENDER_PEARL);
             default -> ItemStack.EMPTY;
             case 'I' -> new ItemStack((ItemLike)ModItems.CRYSTAL_INGOT.get());
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(
-         List.copyOf(ingredients),
-         new ItemStack((ItemLike)ModItems.WIRELESS_ENERGY_TRANSMITTER.get()),
-         new FluidStack((Fluid)ModFluids.CONCENTRATED_PLASMA_JUICE.get(), 1000)
+         }
       );
    }
 
@@ -357,27 +325,21 @@ public final class CrystalWorkbenchRecipes {
    }
 
    private static CrystalWorkbenchRecipes.Recipe dry(String pattern, Item result) {
-      ArrayList<ItemStack> inputs = new ArrayList<>();
-
-      for (char key : pattern.toCharArray()) {
-         inputs.add(switch (key) {
-            case 'C' -> new ItemStack((ItemLike)ModItems.CRYSTAL_STEEL_DEVICE_CASING.get());
-            case 'D' -> new ItemStack(Items.DIAMOND_PICKAXE);
-            case 'E' -> new ItemStack(Items.ENDER_PEARL);
-            default -> ItemStack.EMPTY;
-            case 'G' -> new ItemStack((ItemLike)ModItems.GUIDANCE_COMPONENT.get());
-            case 'H' -> new ItemStack(Items.HOPPER);
-            case 'I' -> new ItemStack((ItemLike)ModItems.CRYSTAL_INGOT.get());
-            case 'K' -> new ItemStack((ItemLike)ModItems.COMET_FRUIT.get());
-            case 'O' -> new ItemStack(Items.DROPPER);
-            case 'P' -> new ItemStack((ItemLike)ModItems.COMPONENT_SUBSTRATE.get());
-            case 'R' -> new ItemStack(Items.COMPARATOR);
-            case 'S' -> new ItemStack(Items.REDSTONE);
-            case 'W' -> new ItemStack(Items.CRAFTER);
-         });
-      }
-
-      return new CrystalWorkbenchRecipes.Recipe(List.copyOf(inputs), new ItemStack(result), FluidStack.EMPTY);
+      return shaped(pattern, result, key -> switch (key) {
+         case 'C' -> new ItemStack((ItemLike)ModItems.CRYSTAL_STEEL_DEVICE_CASING.get());
+         case 'D' -> new ItemStack(Items.DIAMOND_PICKAXE);
+         case 'E' -> new ItemStack(Items.ENDER_PEARL);
+         default -> ItemStack.EMPTY;
+         case 'G' -> new ItemStack((ItemLike)ModItems.GUIDANCE_COMPONENT.get());
+         case 'H' -> new ItemStack(Items.HOPPER);
+         case 'I' -> new ItemStack((ItemLike)ModItems.CRYSTAL_INGOT.get());
+         case 'K' -> new ItemStack((ItemLike)ModItems.COMET_FRUIT.get());
+         case 'O' -> new ItemStack(Items.DROPPER);
+         case 'P' -> new ItemStack((ItemLike)ModItems.COMPONENT_SUBSTRATE.get());
+         case 'R' -> new ItemStack(Items.COMPARATOR);
+         case 'S' -> new ItemStack(Items.REDSTONE);
+         case 'W' -> new ItemStack(Items.CRAFTER);
+      });
    }
 
    public static List<CrystalWorkbenchRecipes.Recipe> all() {
@@ -385,7 +347,13 @@ public final class CrystalWorkbenchRecipes {
    }
 
    public static CrystalWorkbenchRecipes.Recipe find(Container grid) {
-      return RECIPES.stream().filter(r -> r.matchesItems(grid)).findFirst().orElse(null);
+      for (int i = 0, size = RECIPES.size(); i < size; i++) {
+         CrystalWorkbenchRecipes.Recipe recipe = RECIPES.get(i);
+         if (recipe.matchesItems(grid)) {
+            return recipe;
+         }
+      }
+      return null;
    }
 
    public static record Recipe(List<ItemStack> inputs, ItemStack output, FluidStack fluid) {

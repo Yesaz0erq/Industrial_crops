@@ -43,6 +43,7 @@ public abstract class BioEnergyMachineBlock extends BaseEntityBlock {
     }
     @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return (tickerLevel, pos, tickerState, entity) -> {
             if (entity instanceof BioEnergyMachineBlockEntity machine) {
                 BioEnergyMachineBlockEntity.tick(tickerLevel, pos, tickerState, machine);

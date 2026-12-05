@@ -12,11 +12,16 @@ import net.minecraft.network.chat.MutableComponent;
  */
 public final class ClientGlitchNameTooltip implements ClientTooltipComponent {
    private static final int PAD = 2;
+   private static final int[] BANDS = {0, 3, 6, 10};
    private final Component name;
+   private final String plain;
    private final int seed;
+   private Font cachedFont;
+   private int cachedWidth = -1;
 
    public ClientGlitchNameTooltip(GlitchNameTooltip tooltip) {
       this.name = tooltip.name();
+      this.plain = this.name.getString();
       this.seed = tooltip.seed();
    }
 
@@ -25,9 +30,17 @@ public final class ClientGlitchNameTooltip implements ClientTooltipComponent {
       return 10;
    }
 
+   private int nameWidth(Font font) {
+      if (this.cachedFont != font || this.cachedWidth < 0) {
+         this.cachedFont = font;
+         this.cachedWidth = font.width(this.name);
+      }
+      return this.cachedWidth;
+   }
+
    @Override
    public int getWidth(Font font) {
-      return font.width(this.name) + PAD * 2;
+      return this.nameWidth(font) + PAD * 2;
    }
 
    @Override
@@ -35,25 +48,23 @@ public final class ClientGlitchNameTooltip implements ClientTooltipComponent {
       long frame = GlitchText.frame();
       boolean burst = GlitchText.burst(frame, this.seed);
       int rnd = GlitchText.mix(frame * 977L + this.seed);
-      String plain = this.name.getString();
-      int width = font.width(this.name);
+      int width = this.nameWidth(font);
       int tx = x + PAD;
 
       // Chromatic aberration: the plain name, split into red and cyan ghosts.
       int split = burst ? 1 + rnd % 2 : 1;
       int ghostAlpha = burst ? 0xB0 : 0x50;
-      graphics.drawString(font, plain, tx - split, y, ghostAlpha << 24 | GlitchText.RED, false);
-      graphics.drawString(font, plain, tx + split, y, ghostAlpha << 24 | GlitchText.CYAN, false);
+      graphics.drawString(font, this.plain, tx - split, y, ghostAlpha << 24 | GlitchText.RED, false);
+      graphics.drawString(font, this.plain, tx + split, y, ghostAlpha << 24 | GlitchText.CYAN, false);
 
       MutableComponent text = GlitchText.corrupt(this.name, this.seed, frame);
       if (!burst) {
          graphics.drawString(font, text, tx, y, 0xFFFFFFFF, true);
       } else {
          // Tear the line into three bands, each shoved sideways.
-         int[] bands = {0, 3, 6, 10};
          for (int band = 0; band < 3; band++) {
             int shift = GlitchText.mix(frame * 53L + band * 7L + this.seed) % 5 - 2;
-            graphics.enableScissor(x - 4, y + bands[band], x + width + PAD * 2 + 4, y + bands[band + 1]);
+            graphics.enableScissor(x - 4, y + BANDS[band], x + width + PAD * 2 + 4, y + BANDS[band + 1]);
             graphics.drawString(font, text, tx + shift, y, 0xFFFFFFFF, true);
             graphics.disableScissor();
          }

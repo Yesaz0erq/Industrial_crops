@@ -33,6 +33,7 @@ public class IndustrialCropBlock extends CropBlock implements EntityBlock {
     public static final BooleanProperty SEEDS_EXTRACTED = BooleanProperty.create("seeds_extracted");
     private final Supplier<? extends ItemLike> seed;
     private final Supplier<? extends ItemLike> harvest;
+    private final @Nullable Supplier<? extends ItemLike> looseSeed;
     private final int matureDropMinimum;
     private final int matureDropRange;
     private final boolean resetsAfterBagHarvest;
@@ -50,9 +51,23 @@ public class IndustrialCropBlock extends CropBlock implements EntityBlock {
     public IndustrialCropBlock(BlockBehaviour.Properties properties,
             Supplier<? extends ItemLike> seed, Supplier<? extends ItemLike> harvest,
             int matureDropMinimum, int matureDropRange, boolean resetsAfterBagHarvest) {
+        this(properties, seed, harvest, matureDropMinimum, matureDropRange, resetsAfterBagHarvest, null);
+    }
+
+    public IndustrialCropBlock(BlockBehaviour.Properties properties,
+            Supplier<? extends ItemLike> seed, Supplier<? extends ItemLike> harvest,
+            int matureDropMinimum, int matureDropRange, Supplier<? extends ItemLike> looseSeed) {
+        this(properties, seed, harvest, matureDropMinimum, matureDropRange, false, looseSeed);
+    }
+
+    private IndustrialCropBlock(BlockBehaviour.Properties properties,
+            Supplier<? extends ItemLike> seed, Supplier<? extends ItemLike> harvest,
+            int matureDropMinimum, int matureDropRange, boolean resetsAfterBagHarvest,
+            @Nullable Supplier<? extends ItemLike> looseSeed) {
         super(properties);
         this.seed = seed;
         this.harvest = harvest;
+        this.looseSeed = looseSeed;
         this.matureDropMinimum = matureDropMinimum;
         this.matureDropRange = matureDropRange;
         this.resetsAfterBagHarvest = resetsAfterBagHarvest;
@@ -93,39 +108,55 @@ public class IndustrialCropBlock extends CropBlock implements EntityBlock {
 
     @Override
     public List<ItemStack> getDrops(BlockState state, LootParams.Builder builder) {
+        ServerLevel level = builder.getLevel();
         BlockPos pos = BlockPos.containing(builder.getParameter(LootContextParams.ORIGIN));
-        if (isMaxAge(state)) {
-            resolveMaturity(builder.getLevel(), pos);
-        }
-
+        boolean mature = isMaxAge(state);
         CropGenetics.Genes growthGenes = null;
         CropGenetics.Genes offspringGenes = null;
         BlockEntity droppedBlockEntity = builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
-        if (droppedBlockEntity instanceof CropGeneticsBlockEntity genetics) {
-            growthGenes = genetics.getOrCreateGenes(builder.getLevel().random);
-            offspringGenes = isMaxAge(state) ? genetics.getSeedGenes() : growthGenes;
+        if (!(droppedBlockEntity instanceof CropGeneticsBlockEntity) && level.getBlockState(pos).is(this)) {
+            droppedBlockEntity = level.getBlockEntity(pos);
         }
-        if (growthGenes == null) {
-            growthGenes = getGenes(builder.getLevel(), pos);
-            offspringGenes = growthGenes;
+        if (droppedBlockEntity instanceof CropGeneticsBlockEntity genetics) {
+            growthGenes = genetics.getOrCreateGenes(level.random);
+            if (mature) {
+                resolveMaturity(level, pos, genetics);
+            }
+            offspringGenes = mature ? genetics.getSeedGenes() : growthGenes;
+        }
+        if (looseSeed != null && !mature) {
+            return List.of(createLooseSeed(looseSeed.get(), offspringGenes, level.random));
         }
         int count = 1;
-        if (isMaxAge(state)) {
+        if (mature) {
             double multiplier = growthGenes == null
                     ? 1.0D : growthGenes.dominantQuality().yieldMultiplier();
             int minimum = (int) Math.round(matureDropMinimum * multiplier);
             int maximum = (int) Math.round((matureDropMinimum + matureDropRange) * multiplier);
             count = minimum + (maximum > minimum
-                    ? builder.getLevel().random.nextInt(maximum - minimum + 1) : 0);
+                    ? level.random.nextInt(maximum - minimum + 1) : 0);
         }
-        if (builder.getLevel().getBlockState(pos.below()).is(com.industrialcrops.registry.ModBlocks.FERTILE_FARMLAND.get())) {
+        if (level.getBlockState(pos.below()).is(com.industrialcrops.registry.ModBlocks.FERTILE_FARMLAND.get())) {
             count *= 2;
         }
         ItemStack result = new ItemStack(harvest.get().asItem(), count);
         if (offspringGenes != null) {
             CropGenetics.write(result, offspringGenes);
         }
+        if (looseSeed != null && !wereSeedsExtracted(state)) {
+            return List.of(result, createLooseSeed(looseSeed.get(), offspringGenes, level.random));
+        }
         return List.of(result);
+    }
+
+    private static ItemStack createLooseSeed(ItemLike item, @Nullable CropGenetics.Genes genes, RandomSource random) {
+        ItemStack stack = new ItemStack(item);
+        if (genes != null) {
+            CropGenetics.write(stack, genes);
+        } else {
+            CropGenetics.initializeInitial(stack, random);
+        }
+        return stack;
     }
 
     @Override
@@ -146,14 +177,14 @@ public class IndustrialCropBlock extends CropBlock implements EntityBlock {
             attempts++;
         }
 
+        BlockState current = state;
         for (int attempt = 0; attempt < attempts; attempt++) {
-            BlockState current = level.getBlockState(pos);
             if (!current.is(this) || isMaxAge(current)) {
                 break;
             }
             super.randomTick(current, level, pos, random);
-            BlockState grown = level.getBlockState(pos);
-            if (grown.is(this) && isMaxAge(grown)) {
+            current = level.getBlockState(pos);
+            if (current.is(this) && isMaxAge(current)) {
                 resolveMaturity(level, pos);
                 break;
             }
@@ -195,10 +226,11 @@ public class IndustrialCropBlock extends CropBlock implements EntityBlock {
     public ItemStack createSeedStack(Level level, BlockPos pos, int count) {
         ItemStack seedStack = new ItemStack(getSeedItem().asItem(), count);
         if (level.getBlockEntity(pos) instanceof CropGeneticsBlockEntity genetics) {
-            CropGenetics.write(seedStack, genetics.getOrCreateGenes(level.random));
+            CropGenetics.Genes chosen = genetics.getOrCreateGenes(level.random);
             if (genetics.isInheritanceResolved()) {
-                CropGenetics.write(seedStack, genetics.getSeedGenes());
+                chosen = genetics.getSeedGenes();
             }
+            CropGenetics.write(seedStack, chosen);
         } else {
             CropGenetics.initializeInitial(seedStack, level.random);
         }
@@ -219,8 +251,13 @@ public class IndustrialCropBlock extends CropBlock implements EntityBlock {
     }
 
     protected final void resolveMaturity(ServerLevel level, BlockPos pos) {
-        if (!(level.getBlockEntity(pos) instanceof CropGeneticsBlockEntity genetics)
-                || genetics.isInheritanceResolved()) {
+        if (level.getBlockEntity(pos) instanceof CropGeneticsBlockEntity genetics) {
+            resolveMaturity(level, pos, genetics);
+        }
+    }
+
+    private void resolveMaturity(ServerLevel level, BlockPos pos, CropGeneticsBlockEntity genetics) {
+        if (genetics.isInheritanceResolved()) {
             return;
         }
 

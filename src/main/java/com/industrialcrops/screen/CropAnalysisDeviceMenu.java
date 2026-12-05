@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class CropAnalysisDeviceMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private static final int MACHINE_SLOT_COUNT = 1;
     private static final int PLAYER_INVENTORY_START = MACHINE_SLOT_COUNT;
     private static final int PLAYER_INVENTORY_END = PLAYER_INVENTORY_START + 27;
@@ -105,7 +106,7 @@ public final class CropAnalysisDeviceMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.CROP_ANALYSIS_DEVICE.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.CROP_ANALYSIS_DEVICE.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

@@ -41,6 +41,7 @@ public record ResizeStorageMenuPayload(BlockPos pos, int rows, boolean terminal)
         if (payload.terminal) {
             if (!(player.containerMenu instanceof ItemNetworkTerminalMenu current)
                     || !current.getBlockPos().equals(payload.pos)
+                    || current.getVisibleRows() == rows
                     || !current.stillValid(player)) return;
             var blockEntity=current.terminal();
             player.openMenu(provider(
@@ -51,6 +52,8 @@ public record ResizeStorageMenuPayload(BlockPos pos, int rows, boolean terminal)
             if (player.distanceToSqr(payload.pos.getX()+.5,payload.pos.getY()+.5,payload.pos.getZ()+.5)>64) return;
             if (!(player.containerMenu instanceof AdvancedIndustrialStorageMenu current)
                     || !current.getBlockPos().equals(payload.pos)
+                    || current.getVisibleRows() == rows
+                    || !current.stillValid(player)
                     || !(player.level().getBlockEntity(payload.pos) instanceof AdvancedIndustrialStorageBlockEntity blockEntity)) return;
             player.openMenu(provider(
                     blockEntity.getDisplayName(),

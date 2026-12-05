@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 public final class BasicControlDeviceMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int STORE_ALL_CARROTS = 0;
     public static final int STORE_ALL_POTATOES = 1;
     public static final int TAKE_ONE_CARROT = 2;
@@ -168,7 +169,7 @@ public final class BasicControlDeviceMenu extends AbstractContainerMenu {
             return player.level().hasChunkAt(controllerPos)
                     && player.level().getBlockState(controllerPos).is(ModBlocks.CARROT_CONTROL_DEVICE.get());
         }
-        return stillValid(ContainerLevelAccess.create(player.level(), controllerPos), player, ModBlocks.CARROT_CONTROL_DEVICE.get());
+        return stillValid(this.levelAccess.get(player.level(), controllerPos), player, ModBlocks.CARROT_CONTROL_DEVICE.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

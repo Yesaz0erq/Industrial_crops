@@ -4,6 +4,7 @@ import com.industrialcrops.block.entity.ItemNetworkTerminalBlockEntity;
 import com.industrialcrops.registry.ModBlocks;
 import com.industrialcrops.registry.ModMenus;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.SimpleContainer;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 public final class ItemNetworkTerminalMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int MIN_ROWS = 3;
     public static final int MAX_ROWS = 6;
     public static final int BUTTON_PREVIOUS = 0;
@@ -42,6 +44,9 @@ public final class ItemNetworkTerminalMenu extends AbstractContainerMenu {
     private int selected = -1;
     private int syncedSelected = -1;
     private String searchQuery = "";
+    private String normalizedQuery = "";
+    private int cachedMatchesVersion = Integer.MIN_VALUE;
+    private List<Integer> cachedMatches = List.of();
 
     public ItemNetworkTerminalMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, readOpenData(inventory, buffer));
@@ -134,7 +139,14 @@ public final class ItemNetworkTerminalMenu extends AbstractContainerMenu {
     public int count(int slot) { return slot >= 0 && slot < visibleSlots ? counts[slot] : 0; }
 
     public void setSearchQuery(String query) {
-        searchQuery = query == null ? "" : query;
+        String raw = query == null ? "" : query;
+        String nextNormalized = raw.strip().toLowerCase(Locale.ROOT);
+        searchQuery = raw;
+        if (nextNormalized.equals(normalizedQuery)) {
+            return;
+        }
+        normalizedQuery = nextNormalized;
+        cachedMatchesVersion = Integer.MIN_VALUE;
         page = 0;
         selected = -1;
         broadcastChanges();
@@ -213,7 +225,7 @@ public final class ItemNetworkTerminalMenu extends AbstractContainerMenu {
     public boolean stillValid(Player player) {
         if (remoteAccess) return player.level().isClientSide || !terminal.isRemoved() && terminal.getLevel()!=null && terminal.getLevel().hasChunkAt(pos) && terminal.getLevel().getBlockEntity(pos)==terminal &&
                 com.industrialcrops.machine.DimensionUpgradeHelper.canRemoteAccess(player,terminal.getLevel(),pos,ItemStack.EMPTY);
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player,
+        return stillValid(this.levelAccess.get(player.level(), pos), player,
                 ModBlocks.ITEM_NETWORK_TERMINAL.get());
     }
 
@@ -233,22 +245,40 @@ public final class ItemNetworkTerminalMenu extends AbstractContainerMenu {
         throw new IllegalStateException("Missing item network terminal at " + pos);
     }
 
+    private List<Integer> getFilteredMatches() {
+        int version = terminal.contentVersion();
+        if (cachedMatchesVersion != version) {
+            cachedMatches = terminal.matchingIndices(normalizedQuery);
+            cachedMatchesVersion = version;
+        }
+        return cachedMatches;
+    }
+
     private int getServerPageCount() {
-        int size = terminal.matchingIndices(searchQuery).size();
+        int size = normalizedQuery.isEmpty() ? terminal.size() : getFilteredMatches().size();
         int totalRows = (size + 8) / 9;
         return Math.max(1, totalRows - visibleRows + 1);
     }
 
     private int toAbsoluteIndex(int visibleIndex) {
         int filtered = page * 9 + visibleIndex;
-        List<Integer> matches = terminal.matchingIndices(searchQuery);
-        return filtered >= 0 && filtered < matches.size() ? matches.get(filtered) : -1;
+        if (filtered < 0) return -1;
+        if (normalizedQuery.isEmpty()) {
+            return filtered < terminal.size() ? filtered : -1;
+        }
+        List<Integer> matches = getFilteredMatches();
+        return filtered < matches.size() ? matches.get(filtered) : -1;
     }
 
     private int selectedVisibleIndex() {
         if (selected < 0) return -1;
-        List<Integer> matches = terminal.matchingIndices(searchQuery);
-        int filtered = matches.indexOf(selected);
+        int filtered;
+        if (normalizedQuery.isEmpty()) {
+            if (selected >= terminal.size()) return -1;
+            filtered = selected;
+        } else {
+            filtered = getFilteredMatches().indexOf(selected);
+        }
         int firstVisible = page * 9;
         return filtered < firstVisible || filtered >= firstVisible + visibleSlots
                 ? -1 : filtered - firstVisible;

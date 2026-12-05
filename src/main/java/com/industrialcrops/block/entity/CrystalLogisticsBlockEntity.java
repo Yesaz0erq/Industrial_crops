@@ -27,13 +27,16 @@ import java.util.*;
 /** Loaded endpoints only; dimension upgrades use the existing persistent chunk-ticket controller. */
 public final class CrystalLogisticsBlockEntity extends BlockEntity implements MenuProvider {
     public static final int CAPACITY = 16000;
-    private static final Map<MinecraftServer, Set<GlobalPos>> ENDPOINTS = new WeakHashMap<>();
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private static final Map<MinecraftServer, Map<String, Set<GlobalPos>>> ENDPOINTS = new WeakHashMap<>();
     private String channel = "";
+    private String registeredChannel;
+    private GlobalPos registeredPos;
     private boolean output, ticket;
     private int cursor, connections;
     private boolean dirty;
     private final ItemStackHandler inventory = new ItemStackHandler(9) {
-        @Override protected void onContentsChanged(int slot) { changed(); }
+        @Override protected void onContentsChanged(int slot) { setChanged(); }
     };
     private final ItemStackHandler upgrade = new ItemStackHandler(1) {
         @Override public int getSlotLimit(int slot) { return 1; }
@@ -81,13 +84,34 @@ public final class CrystalLogisticsBlockEntity extends BlockEntity implements Me
         register(); changed(); sync();
     }
     private void register() {
-        if (level instanceof ServerLevel server) ENDPOINTS.computeIfAbsent(server.getServer(), k -> new LinkedHashSet<>()).add(GlobalPos.of(level.dimension(), worldPosition));
+        if (!(level instanceof ServerLevel server)) return;
+        if (channel.isEmpty()) {
+            unregister();
+            return;
+        }
+        GlobalPos currentPos = GlobalPos.of(level.dimension(), worldPosition);
+        if (channel.equals(registeredChannel) && currentPos.equals(registeredPos)) return;
+        unregister();
+        ENDPOINTS.computeIfAbsent(server.getServer(), k -> new HashMap<>())
+                .computeIfAbsent(channel, k -> new LinkedHashSet<>())
+                .add(currentPos);
+        registeredChannel = channel;
+        registeredPos = currentPos;
     }
     private void unregister() {
+        if (registeredChannel == null || registeredPos == null) return;
         if (level instanceof ServerLevel server) {
-            var positions = ENDPOINTS.get(server.getServer());
-            if (positions != null) positions.remove(GlobalPos.of(level.dimension(), worldPosition));
+            var byChannel = ENDPOINTS.get(server.getServer());
+            if (byChannel != null) {
+                var positions = byChannel.get(registeredChannel);
+                if (positions != null) {
+                    positions.remove(registeredPos);
+                    if (positions.isEmpty()) byChannel.remove(registeredChannel);
+                }
+            }
         }
+        registeredChannel = null;
+        registeredPos = null;
     }
     @Override public void onLoad() { super.onLoad(); register(); refreshTicket(); }
     @Override public void setRemoved() { unregister(); super.setRemoved(); }
@@ -109,11 +133,13 @@ public final class CrystalLogisticsBlockEntity extends BlockEntity implements Me
         return (tier() >= 1 && other.tier() >= 1) || worldPosition.distSqr(other.worldPosition) <= 128D*128D;
     }
     private List<CrystalLogisticsBlockEntity> peers() {
-        List<CrystalLogisticsBlockEntity> result = new ArrayList<>();
-        if (!(level instanceof ServerLevel server) || channel.isEmpty()) return result;
-        var positions = ENDPOINTS.get(server.getServer());
-        if (positions == null) return result;
-        for (GlobalPos point : List.copyOf(positions)) {
+        if (!(level instanceof ServerLevel server) || channel.isEmpty()) return List.of();
+        var byChannel = ENDPOINTS.get(server.getServer());
+        if (byChannel == null) return List.of();
+        var positions = byChannel.get(channel);
+        if (positions == null || positions.size() <= 1) return List.of();
+        List<CrystalLogisticsBlockEntity> result = new ArrayList<>(positions.size() - 1);
+        for (GlobalPos point : positions) {
             ServerLevel targetLevel = server.getServer().getLevel(point.dimension());
             if (targetLevel == null || targetLevel.getChunkSource().getChunkNow(point.pos().getX()>>4, point.pos().getZ()>>4) == null) continue;
             if (targetLevel.getBlockEntity(point.pos()) instanceof CrystalLogisticsBlockEntity other && canLink(other)) result.add(other);
@@ -147,11 +173,15 @@ public final class CrystalLogisticsBlockEntity extends BlockEntity implements Me
     }
     private void exchangeNeighbors() {
         int itemBudget = 64, fluidBudget = 1000;
-        for (Direction side : Direction.values()) {
+        for (Direction side : DIRECTIONS) {
             BlockPos neighbor = worldPosition.relative(side);
-            if (!level.hasChunkAt(neighbor) || level.getBlockEntity(neighbor) instanceof CrystalLogisticsBlockEntity) continue;
-            var itemHandler = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, side.getOpposite());
-            var fluidHandler = level.getCapability(Capabilities.FluidHandler.BLOCK, neighbor, side.getOpposite());
+            if (!level.hasChunkAt(neighbor)) continue;
+            BlockState neighborState = level.getBlockState(neighbor);
+            if (neighborState.isAir()) continue;
+            BlockEntity neighborBe = neighborState.hasBlockEntity() ? level.getBlockEntity(neighbor) : null;
+            if (neighborBe instanceof CrystalLogisticsBlockEntity) continue;
+            var itemHandler = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, neighborState, neighborBe, side.getOpposite());
+            var fluidHandler = level.getCapability(Capabilities.FluidHandler.BLOCK, neighbor, neighborState, neighborBe, side.getOpposite());
             if (itemHandler != null && itemBudget > 0) {
                 itemBudget -= output ? moveItems(inventory, worldPosition, itemHandler, itemBudget)
                         : moveItems(itemHandler, neighbor, inventory, itemBudget);
@@ -185,7 +215,7 @@ public final class CrystalLogisticsBlockEntity extends BlockEntity implements Me
         if (moved < extracted.getAmount()) from.fill(extracted.copyWithAmount(extracted.getAmount()-moved), IFluidHandler.FluidAction.EXECUTE);
         return moved;
     }
-    private void sync() { if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3); dirty = false; }
+    private void sync() { if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2); dirty = false; }
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putString("Channel", channel); tag.putBoolean("Output", output);

@@ -46,6 +46,7 @@ public final class RootOreExtractorBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.ROOT_ORE_EXTRACTOR.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) -> RootOreExtractorBlockEntity.tick(tickerLevel, tickerPos, tickerState, (RootOreExtractorBlockEntity) blockEntity)
                 : null;

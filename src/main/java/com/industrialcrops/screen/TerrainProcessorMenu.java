@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class TerrainProcessorMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private boolean upgradeSlotsVisible=true;
     public void setUpgradeSlotsVisible(boolean visible){upgradeSlotsVisible=visible;}
     private final TerrainProcessorBlockEntity machine;
@@ -31,7 +32,7 @@ public final class TerrainProcessorMenu extends AbstractContainerMenu implements
     public TerrainProcessorBlockEntity machine(){return machine;}
     @Override public boolean stillValid(Player player) {
         return machine!=null&&!machine.isRemoved()&&player.level()==machine.getLevel()
-                &&stillValid(ContainerLevelAccess.create(machine.getLevel(),machine.getBlockPos()),player,ModBlocks.TERRAIN_PROCESSOR.get());
+                &&stillValid(this.levelAccess.get(machine.getLevel(),machine.getBlockPos()),player,ModBlocks.TERRAIN_PROCESSOR.get());
     }
     public void configure(Player player,int cx,int cz,int y1,int y2,boolean fill,boolean replaceOnly,int action) {
         if(!player.level().isClientSide&&stillValid(player))machine.configure(player,cx,cz,y1,y2,fill,replaceOnly,action);

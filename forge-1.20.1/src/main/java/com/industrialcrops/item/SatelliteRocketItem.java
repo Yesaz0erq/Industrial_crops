@@ -21,16 +21,16 @@ public final class SatelliteRocketItem extends BlockItem {
       return this.getBlock() instanceof SatelliteRocketBlock rocket ? rocket.tier() : 0;
    }
    public static int durability(ItemStack stack) {
-      CompoundTag tag = (stack.hasTag() ? stack.getTag().copy() : new CompoundTag());
-      if (tag.contains("SatelliteDurability")) {
+      CompoundTag tag = stack.getTag();
+      if (tag != null && tag.contains("SatelliteDurability")) {
          return Math.max(0, tag.getInt("SatelliteDurability"));
       } else {
          return stack.getItem() instanceof SatelliteRocketItem item ? SatelliteNetworkData.defaultDurability(item.tier()) : 0;
       }
    }
    public static int maxDurability(ItemStack stack) {
-      CompoundTag tag = (stack.hasTag() ? stack.getTag().copy() : new CompoundTag());
-      if (tag.contains("SatelliteMaxDurability")) {
+      CompoundTag tag = stack.getTag();
+      if (tag != null && tag.contains("SatelliteMaxDurability")) {
          return Math.max(1, tag.getInt("SatelliteMaxDurability"));
       } else {
          return stack.getItem() instanceof SatelliteRocketItem item ? Math.max(1, SatelliteNetworkData.defaultDurability(item.tier())) : 1;

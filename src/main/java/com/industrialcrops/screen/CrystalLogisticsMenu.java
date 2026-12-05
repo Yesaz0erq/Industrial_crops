@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class CrystalLogisticsMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private final CrystalLogisticsBlockEntity machine;
     public CrystalLogisticsMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, (CrystalLogisticsBlockEntity) inventory.player.level().getBlockEntity(buffer.readBlockPos()));
@@ -25,7 +26,7 @@ public final class CrystalLogisticsMenu extends AbstractContainerMenu {
         if (!player.level().isClientSide && stillValid(player)) machine.configure(channel, output);
     }
     @Override public boolean stillValid(Player player) {
-        return !machine.isRemoved() && player.level() == machine.getLevel() && stillValid(ContainerLevelAccess.create(machine.getLevel(), machine.getBlockPos()), player, ModBlocks.CRYSTAL_LOGISTICS.get());
+        return !machine.isRemoved() && player.level() == machine.getLevel() && stillValid(this.levelAccess.get(machine.getLevel(), machine.getBlockPos()), player, ModBlocks.CRYSTAL_LOGISTICS.get());
     }
     @Override public ItemStack quickMoveStack(Player player, int index) {
         if (index < 0 || index >= slots.size()) return ItemStack.EMPTY;

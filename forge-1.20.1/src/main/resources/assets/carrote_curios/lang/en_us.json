@@ -61,5 +61,19 @@
   "tooltip.carrote_curios.armor_piercing_carrote": "Damage bypasses armor, resistance, damage reduction, damage caps, immunity and shield absorption, directly reducing health.",
   "tooltip.carrote_curios.ultimate_usage": "Right-click to open. Stores Carrotes, excluding Ultimate Carrotes. Always keeps one empty row; identical abilities do not stack.",
   "item.carrote_curios.expel_carrote": "Expel Carrote",
-  "tooltip.carrote_curios.expel_carrote": "Your attacks strip every potion effect from the target, good or bad."
+  "tooltip.carrote_curios.expel_carrote": "Your attacks strip every potion effect from the target, good or bad.",
+  "item.carrote_curios.fire_protection_carrote": "Fireproof Carrote",
+  "tooltip.carrote_curios.fire_protection_carrote": "Immune to all fire and lava damage, and automatically extinguishes fire on you.",
+  "item.carrote_curios.swift_carrote": "Swift Carrote",
+  "tooltip.carrote_curios.swift_carrote": "Movement speed +35% and allows stepping up full blocks.",
+  "item.carrote_curios.haste_carrote": "Haste Carrote",
+  "tooltip.carrote_curios.haste_carrote": "Mining speed +100% and attack speed +20%.",
+  "item.carrote_curios.magnet_carrote": "Magnet Carrote",
+  "tooltip.carrote_curios.magnet_carrote": "Pulls nearby items and experience orbs within 8 blocks (pauses while sneaking).",
+  "item.carrote_curios.reach_carrote": "Reach Carrote",
+  "tooltip.carrote_curios.reach_carrote": "Block interaction range +3 and entity attack range +2.",
+  "item.carrote_curios.vampire_carrote": "Vampire Carrote",
+  "tooltip.carrote_curios.vampire_carrote": "Restores health equal to 20% of damage dealt.",
+  "item.carrote_curios.purify_carrote": "Purify Carrote",
+  "tooltip.carrote_curios.purify_carrote": "Prevents and automatically clears all harmful potion effects."
 }

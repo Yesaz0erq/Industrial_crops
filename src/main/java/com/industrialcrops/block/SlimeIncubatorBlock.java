@@ -48,6 +48,7 @@ public final class SlimeIncubatorBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.SLIME_INCUBATOR.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         SlimeIncubatorBlockEntity.tick(tickerLevel, tickerPos, tickerState, (SlimeIncubatorBlockEntity) blockEntity)

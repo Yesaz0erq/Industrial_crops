@@ -41,6 +41,7 @@ public final class StructureBuilderBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.STRUCTURE_BUILDER.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         StructureBuilderBlockEntity.tick(tickerLevel, tickerPos, tickerState, (StructureBuilderBlockEntity) blockEntity)

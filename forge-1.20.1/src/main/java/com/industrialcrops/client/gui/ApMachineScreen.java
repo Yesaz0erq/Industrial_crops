@@ -28,6 +28,7 @@ abstract class ApMachineScreen<M extends AbstractContainerMenu & ApMachineMenu> 
    static final int HOLO = -10492929;
    static final int HOLO_DIM = -13926506;
    private static ApMachineScreen.Panel lastPanel = ApMachineScreen.Panel.NONE;
+   private final ItemStack upgradeTabIcon = new ItemStack((ItemLike)ModItems.SPEED_COMPONENT_2.get());
    private ApMachineScreen.Panel panel = ApMachineScreen.Panel.NONE;
    private ApGuiStyle.ApButton projectionButton;
    protected ApMachineScreen(M var1, Inventory var2, Component var3) {
@@ -109,7 +110,7 @@ abstract class ApMachineScreen<M extends AbstractContainerMenu & ApMachineMenu> 
       int var2 = this.leftPos;
       int var3 = this.topPos;
       tab(var1, var2 + -22, var3 + 26, this.panel == ApMachineScreen.Panel.UPGRADES);
-      var1.renderItem(new ItemStack((ItemLike)ModItems.SPEED_COMPONENT_2.get()), var2 + -22 + 3, var3 + 26 + 3);
+      var1.renderItem(this.upgradeTabIcon, var2 + -22 + 3, var3 + 26 + 3);
       tab(var1, var2 + -22, var3 + 50, this.panel == ApMachineScreen.Panel.HOLOGRAM);
       hologramIcon(var1, var2 + -22 + 4, var3 + 50 + 4, ((ApMachineMenu)this.menu).projection());
       if (this.panel != ApMachineScreen.Panel.NONE) {

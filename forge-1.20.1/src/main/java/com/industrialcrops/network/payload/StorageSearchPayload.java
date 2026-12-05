@@ -16,9 +16,9 @@ public record StorageSearchPayload(String query) {
         ServerPlayer player = supplier.get().getSender();
         String query = p.query == null ? "" : p.query.strip().toLowerCase(Locale.ROOT);
         if (query.length() > 64) query = query.substring(0, 64);
-        if (player != null && player.containerMenu instanceof AdvancedIndustrialStorageMenu menu) menu.setSearchQuery(query);
-        else if (player != null && player.containerMenu instanceof ItemNetworkTerminalMenu menu) menu.setSearchQuery(query);
-        else if (player != null && player.containerMenu instanceof MatterMachineMenu menu) menu.setSearchQuery(query);
+        if (player != null && player.containerMenu instanceof AdvancedIndustrialStorageMenu menu && menu.stillValid(player)) menu.setSearchQuery(query);
+        else if (player != null && player.containerMenu instanceof ItemNetworkTerminalMenu menu && menu.stillValid(player)) menu.setSearchQuery(query);
+        else if (player != null && player.containerMenu instanceof MatterMachineMenu menu && menu.stillValid(player)) menu.setSearchQuery(query);
         supplier.get().setPacketHandled(true);
     }
 }

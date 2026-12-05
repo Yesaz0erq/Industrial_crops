@@ -15,6 +15,11 @@ import net.minecraft.resources.ResourceLocation;
 
 /** The front gauge is fed by the same synchronized tank as the menu and pipes. */
 public final class CrystalSteelWorkbenchRenderer implements BlockEntityRenderer<CrystalSteelWorkbenchBlockEntity> {
+    private static final RenderType GAUGE_RENDER_TYPE = RenderType.entityCutoutNoCull(
+            new ResourceLocation("industrialcrops", "textures/block/workbench_gauge_blue.png"));
+    private static final RenderType TICKS_RENDER_TYPE = RenderType.entityCutoutNoCull(
+            new ResourceLocation("industrialcrops", "textures/block/workbench_gauge_ticks.png"));
+
     public CrystalSteelWorkbenchRenderer(BlockEntityRendererProvider.Context context) {}
 
     @Override public void render(CrystalSteelWorkbenchBlockEntity entity, float partialTick, PoseStack poses,
@@ -27,7 +32,7 @@ public final class CrystalSteelWorkbenchRenderer implements BlockEntityRenderer<
         poses.translate(0.5, 0, 0.5);
         poses.mulPose(Axis.YP.rotationDegrees(180 - entity.getBlockState().getValue(CrystalSteelWorkbenchBlock.FACING).toYRot()));
         poses.translate(-0.5, 0, -0.5);
-        var vertices = buffers.getBuffer(RenderType.entityCutoutNoCull(new ResourceLocation("industrialcrops", "textures/block/workbench_gauge_blue.png")));
+        var vertices = buffers.getBuffer(GAUGE_RENDER_TYPE);
         float left = 10 / 32F, right = 22 / 32F, bottom = 6 / 32F;
         float top = bottom + Math.max(1 / 32F, 20 / 32F * fraction);
         float u0 = 0, u1 = 1, v1 = 1;
@@ -40,8 +45,7 @@ public final class CrystalSteelWorkbenchRenderer implements BlockEntityRenderer<
         vertex(vertices, poses.last(), right, top, u0, v0, color, light, overlay);
         // The ruler covers the fill, instead of occupying a separate black column.
         poses.translate(0, 0, -0.001F);
-        var ticks = buffers.getBuffer(RenderType.entityCutoutNoCull(new ResourceLocation(
-                "industrialcrops", "textures/block/workbench_gauge_ticks.png")));
+        var ticks = buffers.getBuffer(TICKS_RENDER_TYPE);
         vertex(ticks, poses.last(), 1, 0, 0, 1, color, light, overlay);
         vertex(ticks, poses.last(), 0, 0, 1, 1, color, light, overlay);
         vertex(ticks, poses.last(), 0, 1, 1, 0, color, light, overlay);

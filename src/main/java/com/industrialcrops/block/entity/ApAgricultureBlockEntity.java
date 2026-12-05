@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.block.ApControllerBlock;
 import com.industrialcrops.machine.ApStructure;
@@ -77,7 +78,8 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
       }
    };
    private final IItemHandler seeds = new RangedWrapper(this.inventory, 0, 9);
-   private final ApAgricultureBlockEntity.Energy energy = new ApAgricultureBlockEntity.Energy();
+   private final ItemStackHandler previewBuffer = new ItemStackHandler(SLOTS);
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, INPUT_RATE, this::setChanged);
    private final List<BlockPos> crops = new ArrayList<>();
    private final LinkedHashSet<BlockPos> ripe = new LinkedHashSet<>();
    private int boost = 2;
@@ -147,7 +149,9 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
             var3.status = 1;
          } else {
             int var8 = var3.upgrades.speedTier();
-            if (var3.scanNeeded || var5 % 20L == 0L) {
+            long phase = Math.floorMod(var1.asLong(), 20L);
+            boolean scanTick = var5 % 20L == phase;
+            if (var3.scanNeeded || scanTick) {
                var3.scanCrops(var4);
             }
 
@@ -159,11 +163,16 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
             boolean var10 = false;
 
             for (int var11 = 0; !waitingForHarvestPower && var11 < var9; var11++) {
-               var10 |= var3.plantOnce();
+               int outcome = var3.plantOnce();
+               if (outcome == PLANT_SUCCESS) {
+                  var10 = true;
+               } else if (outcome == PLANT_NO_RESOURCES) {
+                  break;
+               }
             }
 
             boolean var15 = !waitingForHarvestPower && var3.accelerate(var4, var8);
-            if (var3.upgrades.automatic() && var5 % 20L == 10L) {
+            if (var3.upgrades.automatic() && var5 % 20L == (phase + 10L) % 20L) {
                var3.exportToNeighbours(var3.inventory, SEED_SLOTS, OUTPUT_SLOTS);
             }
             var7 = var10 || var15 || didHarvest;
@@ -173,7 +182,7 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
                var3.status = STATUS_OUTPUT_FULL;
             } else if (waitingForHarvestPower || var3.energy.getEnergyStored() < var3.upgrades.cost(ENERGY_PER_PLANT)) {
                var3.status = 2;
-            } else if (var5 % 20L == 0L) {
+            } else if (scanTick) {
                var3.status = !var3.hasSeeds() && var3.crops.isEmpty() && var3.ripe.isEmpty() ? STATUS_NO_SEEDS : STATUS_IDLE;
             }
          }
@@ -191,13 +200,14 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
       this.scanNeeded = false;
       this.outputBlocked = false;
       ApStructure.Layout area = this.layout();
+      BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
       for (int u = 1; u < area.width() - 1; u++) {
          for (int v = 1; v < area.depth() - 1; v++) {
-            BlockPos pos = area.pos(u, 0, v);
-            if (!this.workPosLoaded(pos)) continue;
-            BlockState state = level.getBlockState(pos);
-            if (isRipe(level, pos, state)) this.ripe.add(pos);
-            else if (state.isRandomlyTicking() && isGrowable(level, pos, state)) this.crops.add(pos);
+            area.setPos(cursor, u, 0, v);
+            if (!level.hasChunk(cursor.getX() >> 4, cursor.getZ() >> 4)) continue;
+            BlockState state = level.getBlockState(cursor);
+            if (isRipe(level, cursor, state)) this.ripe.add(cursor.immutable());
+            else if (state.isRandomlyTicking() && isGrowable(level, cursor, state)) this.crops.add(cursor.immutable());
          }
       }
    }
@@ -276,9 +286,11 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
          BlockState state = level.getBlockState(pos);
          if (!isRipe(level, pos, state)) continue;
          List<ItemStack> drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos));
-         ItemStackHandler preview = new ItemStackHandler(SLOTS);
-         for (int slot = 0; slot < SLOTS; slot++) preview.setStackInSlot(slot, inventory.getStackInSlot(slot).copy());
-         if (!storeHarvest(preview, drops, null, pos)) {
+         for (int slot = 0; slot < SLOTS; slot++) {
+            ItemStack existing = inventory.getStackInSlot(slot);
+            previewBuffer.setStackInSlot(slot, existing.isEmpty() ? ItemStack.EMPTY : existing.copy());
+         }
+         if (!storeHarvest(previewBuffer, drops, null, pos)) {
             this.outputBlocked = true;
             continue;
          }
@@ -336,26 +348,30 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
       return false;
    }
 
-   private boolean plantOnce() {
+   private static final int PLANT_NO_OPEN_SOIL = 0;
+   private static final int PLANT_SUCCESS = 1;
+   private static final int PLANT_NO_RESOURCES = 2;
+
+   private int plantOnce() {
       int var1 = this.upgrades.cost(ENERGY_PER_PLANT);
       if (this.level != null && this.energy.getEnergyStored() >= var1) {
          for (int var2 = 0; var2 < 48; var2++) {
             BlockPos var3 = this.nextTarget();
             if (var3 != null && this.isOpenSoil(var3)) {
                if (!this.plantFrom(this.seeds, var3) && !this.plantFromNeighbours(var3)) {
-                  return false;
+                  return PLANT_NO_RESOURCES;
                }
 
                this.energy.consume(var1);
                this.planted++;
                this.setChanged();
-               return true;
+               return PLANT_SUCCESS;
             }
          }
 
-         return false;
+         return PLANT_NO_OPEN_SOIL;
       } else {
-         return false;
+         return PLANT_NO_RESOURCES;
       }
    }
 
@@ -363,7 +379,7 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
       for (Direction var5 : Direction.values()) {
          BlockPos neighbour = this.worldPosition.relative(var5);
          if (!this.level.hasChunk(neighbour.getX() >> 4, neighbour.getZ() >> 4)) continue;
-         IItemHandler var6 = (IItemHandler)this.level.getCapability(ItemHandler.BLOCK, this.worldPosition.relative(var5), var5.getOpposite());
+         IItemHandler var6 = (IItemHandler)this.level.getCapability(ItemHandler.BLOCK, neighbour, var5.getOpposite());
          if (var6 != null && this.plantFrom(var6, var1)) {
             return true;
          }
@@ -389,7 +405,9 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
    }
 
    private boolean plantFrom(IItemHandler var1, BlockPos var2) {
-      for (int var3 = 0; var3 < var1.getSlots(); var3++) {
+      int slots = var1.getSlots();
+      for (int var3 = 0; var3 < slots; var3++) {
+         if (!isPlantableSeed(var1.getStackInSlot(var3))) continue;
          ItemStack var4 = var1.extractItem(var3, 1, true);
          if (isPlantableSeed(var4)) {
             BlockPos var5 = var2.below();
@@ -455,7 +473,7 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
          this.inventory.deserializeNBT(var2, var1.getCompound("Inventory"));
       }
 
-      this.energy.set(var1.getInt("Energy"));
+      this.energy.setStored(var1.getInt("Energy"));
       this.boost = var1.contains("Boost") ? Math.max(0, Math.min(4, var1.getInt("Boost"))) : 2;
       this.scanIndex = Math.max(0, var1.getInt("ScanIndex"));
       this.scanNeeded = true;
@@ -464,26 +482,4 @@ public final class ApAgricultureBlockEntity extends ApControllerBlockEntity {
       this.harvested = Math.max(0, var1.getInt("Harvested"));
    }
 
-   private final class Energy extends EnergyStorage {
-      Energy() {
-         super(ENERGY_CAPACITY, INPUT_RATE, 0);
-      }
-
-      void set(int var1) {
-         this.energy = Math.max(0, Math.min(this.capacity, var1));
-      }
-
-      void consume(int var1) {
-         this.energy = Math.max(0, this.energy - var1);
-      }
-
-      public int receiveEnergy(int var1, boolean var2) {
-         int var3 = super.receiveEnergy(var1, var2);
-         if (!var2 && var3 > 0) {
-            ApAgricultureBlockEntity.this.setChanged();
-         }
-
-         return var3;
-      }
-   }
 }

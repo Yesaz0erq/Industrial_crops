@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
 public final class LaunchSiteMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    public static final int BUTTON_LAUNCH = 0;
    private final BlockPos pos;
    private final ContainerData data;
@@ -81,7 +82,7 @@ public final class LaunchSiteMenu extends AbstractContainerMenu {
    }
 
    public boolean stillValid(Player player) {
-      return stillValid(ContainerLevelAccess.create(player.level(), this.pos), player, (Block)ModBlocks.LAUNCH_SITE.get());
+      return stillValid(this.levelAccess.get(player.level(), this.pos), player, (Block)ModBlocks.LAUNCH_SITE.get());
    }
 
    public ItemStack quickMoveStack(Player player, int index) {

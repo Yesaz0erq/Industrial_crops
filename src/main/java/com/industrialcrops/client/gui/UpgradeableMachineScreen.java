@@ -11,6 +11,8 @@ import net.minecraft.world.item.ItemStack;
 
 abstract class UpgradeableMachineScreen<M extends AbstractContainerMenu & UpgradeableMenu>
         extends IndustrialContainerScreen<M> {
+    private static final Component UPGRADE_SLOTS_TIP = Component.translatable("gui.industrialcrops.upgrade_slots");
+    private final ItemStack upgradeTabIcon = new ItemStack(ModItems.SPEED_COMPONENT_1.get());
     private Button upgradeTab;
     private boolean upgradesOpen;
 
@@ -44,13 +46,13 @@ abstract class UpgradeableMachineScreen<M extends AbstractContainerMenu & Upgrad
 
     protected final void renderUpgradeTab(GuiGraphics graphics, int mouseX, int mouseY) {
         if (upgradeTab == null) return;
-        graphics.renderItem(new ItemStack(ModItems.SPEED_COMPONENT_1.get()), upgradeTab.getX() + 2, upgradeTab.getY() + 2);
+        graphics.renderItem(upgradeTabIcon, upgradeTab.getX() + 2, upgradeTab.getY() + 2);
         if (upgradesOpen) {
             graphics.fill(upgradeTab.getX(), upgradeTab.getY(), upgradeTab.getX() + 20, upgradeTab.getY() + 1, IndustrialGuiStyle.ACTIVE);
             graphics.fill(upgradeTab.getX(), upgradeTab.getY(), upgradeTab.getX() + 1, upgradeTab.getY() + 20, IndustrialGuiStyle.ACTIVE);
         }
         if (upgradeTab.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.upgrade_slots"), mouseX, mouseY);
+            graphics.renderTooltip(font, UPGRADE_SLOTS_TIP, mouseX, mouseY);
         }
     }
 

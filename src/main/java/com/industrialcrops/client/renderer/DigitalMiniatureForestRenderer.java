@@ -16,6 +16,7 @@ public final class DigitalMiniatureForestRenderer implements BlockEntityRenderer
             IndustrialCrops.MOD_ID,
             "textures/block/digital_miniature_forest_falling_leaf.png"
     );
+    private static final RenderType LEAF_RENDER_TYPE = RenderType.entityCutoutNoCull(LEAF_TEXTURE);
     private static final float[][] LEAVES = {
             {0.31F, 0.36F, 0.00F},
             {0.67F, 0.44F, 0.17F},
@@ -42,7 +43,7 @@ public final class DigitalMiniatureForestRenderer implements BlockEntityRenderer
             return;
         }
         float cycle = (forest.getLevel().getGameTime() + partialTick) / 80.0F;
-        VertexConsumer vertices = buffers.getBuffer(RenderType.entityCutoutNoCull(LEAF_TEXTURE));
+        VertexConsumer vertices = buffers.getBuffer(LEAF_RENDER_TYPE);
         for (int i = 0; i < LEAVES.length; i++) {
             renderLeaf(poseStack, vertices, packedLight, packedOverlay, cycle, i);
         }

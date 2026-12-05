@@ -22,6 +22,7 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.items.SlotItemHandler;
 
 public final class ApSlimeFarmMenu extends AbstractContainerMenu implements ApMachineMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    public static final int SLOTS_X = 34;
    public static final int ROW1_Y = 104;
    public static final int ROW2_Y = 122;
@@ -132,7 +133,7 @@ public final class ApSlimeFarmMenu extends AbstractContainerMenu implements ApMa
 
    @Override
    public boolean stillValid(Player player) {
-      return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.AP_SLIME_FARM.get());
+      return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.AP_SLIME_FARM.get());
    }
 
    public boolean move(ItemStack stack, int start, int end, boolean reverse) {

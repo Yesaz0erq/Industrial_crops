@@ -1,11 +1,16 @@
 package com.industrialcrops.crop;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Set;
 
 public final class CropGenetics {
@@ -26,8 +31,27 @@ public final class CropGenetics {
             "industrial_melon",
             "industrial_pumpkin"
     );
+    private static volatile Set<Item> geneticItems;
 
     private CropGenetics() {
+    }
+
+    private static Set<Item> resolvedGeneticItems() {
+        Set<Item> cached = geneticItems;
+        if (cached != null) {
+            return cached;
+        }
+        Set<Item> resolved = Collections.newSetFromMap(new IdentityHashMap<>(GENETIC_ITEM_IDS.size()));
+        for (String path : GENETIC_ITEM_IDS) {
+            Item item = BuiltInRegistries.ITEM.get(new ResourceLocation("industrialcrops", path));
+            if (item != Items.AIR) {
+                resolved.add(item);
+            }
+        }
+        if (resolved.size() == GENETIC_ITEM_IDS.size()) {
+            geneticItems = resolved;
+        }
+        return resolved;
     }
 
     public static Genes createInitial(RandomSource random) {
@@ -42,8 +66,7 @@ public final class CropGenetics {
     }
 
     public static boolean isGeneticCrop(ItemStack stack) {
-        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return "industrialcrops".equals(id.getNamespace()) && GENETIC_ITEM_IDS.contains(id.getPath());
+        return !stack.isEmpty() && resolvedGeneticItems().contains(stack.getItem());
     }
 
     public static ItemStack createInitialStack(Item item) {
@@ -67,34 +90,27 @@ public final class CropGenetics {
     }
 
     public static void initializeInventoryStack(ItemStack stack, RandomSource random) {
-        var data = com.industrialcrops.util.ItemStackNbt.copyTag(stack);
-        boolean creativeTemplate = data != null
-                && data.getBoolean(CREATIVE_TEMPLATE_TAG);
-        if (!hasGenes(stack) || creativeTemplate) {
-            write(stack, createInitial(random));
+        CompoundTag tag = stack.getTag();
+        boolean creativeTemplate = tag != null && tag.getBoolean(CREATIVE_TEMPLATE_TAG);
+        boolean missingGenes = tag == null || !tag.contains(DOMINANT_TAG) || !tag.contains(RECESSIVE_TAG);
+        if (!missingGenes && !creativeTemplate) {
+            return;
         }
+        write(stack, createInitial(random));
         if (creativeTemplate) {
             com.industrialcrops.util.ItemStackNbt.update(stack,
-                    tag -> tag.remove(CREATIVE_TEMPLATE_TAG));
+                    updated -> updated.remove(CREATIVE_TEMPLATE_TAG));
         }
     }
 
     public static boolean hasGenes(ItemStack stack) {
-        var data = com.industrialcrops.util.ItemStackNbt.copyTag(stack);
-        if (data == null) {
-            return false;
-        }
-        var tag = data;
-        return tag.contains(DOMINANT_TAG) && tag.contains(RECESSIVE_TAG);
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.contains(DOMINANT_TAG) && tag.contains(RECESSIVE_TAG);
     }
 
     public static Genes read(ItemStack stack) {
-        var data = com.industrialcrops.util.ItemStackNbt.copyTag(stack);
-        if (data == null) {
-            return null;
-        }
-        var tag = data;
-        if (!tag.contains(DOMINANT_TAG) || !tag.contains(RECESSIVE_TAG)) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains(DOMINANT_TAG) || !tag.contains(RECESSIVE_TAG)) {
             return null;
         }
         return normalize(tag.getInt(DOMINANT_TAG), tag.getInt(RECESSIVE_TAG));

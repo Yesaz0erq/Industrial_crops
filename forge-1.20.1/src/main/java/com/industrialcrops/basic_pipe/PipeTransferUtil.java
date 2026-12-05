@@ -2,12 +2,17 @@ package com.industrialcrops.basic_pipe;
 
 import com.industrialcrops.registry.ModBlocks;
 import com.industrialcrops.block.entity.ConnectedStoragePort;
+import com.industrialcrops.block.entity.TransportPipeBlockEntity;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -23,13 +28,23 @@ public final class PipeTransferUtil {
     private static final int REINFORCED_TRANSFER_RATE = 8;
     private static final int ADVANCED_TRANSFER_RATE = 16;
     private static final long TICK_INTERVAL = 8L;
+    private static final AtomicLong TOPOLOGY_VERSION = new AtomicLong();
 
     private PipeTransferUtil() {
     }
 
+    public static void topologyChanged() {
+        TOPOLOGY_VERSION.incrementAndGet();
+    }
+
     public static void tickOutputPipe(Level level, BlockPos basic_pipePos, BlockState basic_pipeState) {
+        tickOutputPipe(level, basic_pipePos, basic_pipeState, null);
+    }
+
+    public static void tickOutputPipe(Level level, BlockPos basic_pipePos, BlockState basic_pipeState,
+            @Nullable TransportPipeBlockEntity pipeEntity) {
         if (isApPipe(basic_pipeState)) {
-            tickApOutput(level, basic_pipePos);
+            tickApOutput(level, basic_pipePos, pipeEntity);
             return;
         }
         long phase = Math.floorMod(basic_pipePos.asLong(), TICK_INTERVAL);
@@ -37,28 +52,44 @@ public final class PipeTransferUtil {
             return;
         }
 
-        int transferRate = getTransferRate(basic_pipeState);
-        List<HandlerEndpoint> targets = collectInputEndpoints(level, basic_pipePos);
-        if (targets.isEmpty()) {
+        List<HandlerEndpoint> sources = getAdjacentEndpoints(level, basic_pipePos);
+        if (sources.isEmpty()) {
             return;
         }
 
-        for (HandlerEndpoint source : getAdjacentEndpoints(level, basic_pipePos)) {
-            List<Candidate> candidates = getExtractableCandidates(source.handler(), transferRate);
-            for (Candidate candidate : candidates) {
+        int transferRate = getTransferRate(basic_pipeState);
+        List<HandlerEndpoint> targets = null;
+
+        for (HandlerEndpoint source : sources) {
+            IItemHandler sourceHandler = source.handler();
+            int slots = sourceHandler.getSlots();
+            for (int slot = 0; slot < slots; slot++) {
+                if (sourceHandler.getStackInSlot(slot).isEmpty()) {
+                    continue;
+                }
+                ItemStack candidateStack = sourceHandler.extractItem(slot, transferRate, true);
+                if (candidateStack.isEmpty()) {
+                    continue;
+                }
+                if (targets == null) {
+                    targets = collectInputEndpoints(level, basic_pipePos, pipeEntity);
+                    if (targets.isEmpty()) {
+                        return;
+                    }
+                }
                 for (HandlerEndpoint target : targets) {
                     if (sameInventory(source, target)) {
                         continue;
                     }
 
-                    int accepted = getInsertableAmount(target.handler(), candidate.stack());
+                    int accepted = getInsertableAmount(target.handler(), candidateStack);
                     if (accepted <= 0) {
                         continue;
                     }
 
-                    ItemStack extracted = source.handler().extractItem(
-                            candidate.slot(),
-                            Math.min(accepted, candidate.stack().getCount()),
+                    ItemStack extracted = sourceHandler.extractItem(
+                            slot,
+                            Math.min(accepted, candidateStack.getCount()),
                             false
                     );
                     if (extracted.isEmpty()) {
@@ -67,7 +98,7 @@ public final class PipeTransferUtil {
 
                     ItemStack remainder = insert(target.handler(), extracted);
                     int inserted = extracted.getCount() - remainder.getCount();
-                    returnUnaccepted(level, source.pos(), source.handler(), candidate.slot(), remainder);
+                    returnUnaccepted(level, source.pos(), sourceHandler, slot, remainder);
                     if (inserted > 0) {
                         return;
                     }
@@ -86,52 +117,101 @@ public final class PipeTransferUtil {
      * AP output conduit: every 4 ticks, for each item type in the adjacent inventories, moves everything of
      * that type it can. Targets that already hold the type are filled first, so goods gather by type.
      */
-    private static void tickApOutput(Level level, BlockPos pos) {
+    private static void tickApOutput(Level level, BlockPos pos, @Nullable TransportPipeBlockEntity pipeEntity) {
         if (level.getGameTime() % AP_TICK_INTERVAL != Math.floorMod(pos.asLong(), AP_TICK_INTERVAL)) return;
-        List<HandlerEndpoint> targets = collectInputEndpoints(level, pos);
-        if (targets.isEmpty()) return;
+        List<HandlerEndpoint> sources = getAdjacentEndpoints(level, pos);
+        if (sources.isEmpty()) return;
+
+        List<HandlerEndpoint> targets = null;
+        List<Set<ItemTypeKey>> targetHeldSets = null;
         int budget = AP_CYCLE_BUDGET;
-        for (HandlerEndpoint source : getAdjacentEndpoints(level, pos)) {
-            List<ItemStack> types = new ArrayList<>();
-            List<List<Integer>> typeSlots = new ArrayList<>();
-            for (int slot = 0; slot < source.handler().getSlots(); slot++) {
-                ItemStack stack = source.handler().getStackInSlot(slot);
+
+        for (HandlerEndpoint source : sources) {
+            IItemHandler sourceHandler = source.handler();
+            int sourceSlots = sourceHandler.getSlots();
+            Map<ItemTypeKey, List<Integer>> typeSlots = null;
+            for (int slot = 0; slot < sourceSlots; slot++) {
+                ItemStack stack = sourceHandler.getStackInSlot(slot);
                 if (stack.isEmpty()) continue;
-                int index = -1;
-                for (int t = 0; t < types.size(); t++) {
-                    if (ItemStack.isSameItemSameTags(types.get(t), stack)) { index = t; break; }
+                if (typeSlots == null) typeSlots = new LinkedHashMap<>();
+                ItemTypeKey probe = new ItemTypeKey(stack);
+                List<Integer> slots = typeSlots.get(probe);
+                if (slots == null) {
+                    slots = new ArrayList<>();
+                    typeSlots.put(new ItemTypeKey(stack.copyWithCount(1)), slots);
                 }
-                if (index < 0) {
-                    types.add(stack.copyWithCount(1));
-                    typeSlots.add(new ArrayList<>());
-                    index = types.size() - 1;
-                }
-                typeSlots.get(index).add(slot);
+                slots.add(slot);
             }
-            for (int t = 0; t < types.size() && budget > 0; t++) {
-                ItemStack type = types.get(t);
-                List<HandlerEndpoint> ordered = new ArrayList<>(targets.size());
-                for (HandlerEndpoint target : targets) {
-                    if (!sameInventory(source, target) && holds(target.handler(), type)) ordered.add(target);
+            if (typeSlots == null) continue;
+
+            if (targets == null) {
+                targets = collectInputEndpoints(level, pos, pipeEntity);
+                if (targets.isEmpty()) return;
+                targetHeldSets = new ArrayList<>(targets.size());
+                for (int i = 0; i < targets.size(); i++) targetHeldSets.add(null);
+            }
+
+            int targetCount = targets.size();
+            boolean[] validTarget = new boolean[targetCount];
+            boolean anyValidTarget = false;
+            for (int i = 0; i < targetCount; i++) {
+                if (!sameInventory(source, targets.get(i))) {
+                    validTarget[i] = true;
+                    anyValidTarget = true;
+                    if (targetHeldSets.get(i) == null) {
+                        targetHeldSets.set(i, indexHeldTypes(targets.get(i).handler()));
+                    }
                 }
-                for (HandlerEndpoint target : targets) {
-                    if (!sameInventory(source, target) && !ordered.contains(target)) ordered.add(target);
+            }
+            if (!anyValidTarget) continue;
+
+            boolean[] preferred = new boolean[targetCount];
+            for (var entry : typeSlots.entrySet()) {
+                if (budget <= 0) return;
+                ItemTypeKey typeKey = entry.getKey();
+                List<Integer> slots = entry.getValue();
+                for (int i = 0; i < targetCount; i++) {
+                    preferred[i] = validTarget[i] && targetHeldSets.get(i).contains(typeKey);
                 }
-                for (HandlerEndpoint target : ordered) {
-                    for (int slot : typeSlots.get(t)) {
+                for (int i = 0; i < targetCount; i++) {
+                    if (!preferred[i]) continue;
+                    HandlerEndpoint target = targets.get(i);
+                    for (int slot : slots) {
                         budget -= drainSlot(level, source, slot, target.handler(), budget);
                         if (budget <= 0) return;
+                    }
+                }
+                for (int i = 0; i < targetCount; i++) {
+                    if (!validTarget[i] || preferred[i]) continue;
+                    HandlerEndpoint target = targets.get(i);
+                    int movedToTarget = 0;
+                    for (int slot : slots) {
+                        int moved = drainSlot(level, source, slot, target.handler(), budget);
+                        movedToTarget += moved;
+                        budget -= moved;
+                        if (budget <= 0) return;
+                    }
+                    if (movedToTarget > 0) {
+                        targetHeldSets.get(i).add(typeKey);
                     }
                 }
             }
         }
     }
 
-    private static boolean holds(IItemHandler handler, ItemStack type) {
-        for (int slot = 0; slot < handler.getSlots(); slot++) {
-            if (ItemStack.isSameItemSameTags(handler.getStackInSlot(slot), type)) return true;
+    private static Set<ItemTypeKey> indexHeldTypes(IItemHandler handler) {
+        Set<ItemTypeKey> held = new HashSet<>();
+        int slots = handler.getSlots();
+        for (int slot = 0; slot < slots; slot++) {
+            ItemStack stack = handler.getStackInSlot(slot);
+            if (!stack.isEmpty()) {
+                ItemTypeKey probe = new ItemTypeKey(stack);
+                if (!held.contains(probe)) {
+                    held.add(new ItemTypeKey(stack.copyWithCount(1)));
+                }
+            }
         }
-        return false;
+        return held;
     }
 
     /** Moves as much of one source slot into the target as both allow; returns the number moved. */
@@ -189,7 +269,36 @@ public final class PipeTransferUtil {
         return com.industrialcrops.util.ForgeCapabilityUtil.find(realLevel, ForgeCapabilities.ITEM_HANDLER, pos, side) != null;
     }
 
-    private static List<HandlerEndpoint> collectInputEndpoints(Level level, BlockPos startPos) {
+    private static List<HandlerEndpoint> collectInputEndpoints(Level level, BlockPos startPos,
+            @Nullable TransportPipeBlockEntity pipeEntity) {
+        List<Endpoint> endpoints;
+        if (pipeEntity != null) {
+            long version = TOPOLOGY_VERSION.get();
+            List<Endpoint> cached = pipeEntity.getCachedEndpoints(version);
+            if (cached != null) {
+                endpoints = cached;
+            } else {
+                endpoints = discoverInputEndpoints(level, startPos);
+                pipeEntity.setCachedEndpoints(version, endpoints);
+            }
+        } else {
+            endpoints = discoverInputEndpoints(level, startPos);
+        }
+
+        List<HandlerEndpoint> handlers = new ArrayList<>(endpoints.size());
+        for (Endpoint endpoint : endpoints) {
+            if (!level.hasChunkAt(endpoint.pos())) {
+                continue;
+            }
+            IItemHandler handler = com.industrialcrops.util.ForgeCapabilityUtil.find(level, ForgeCapabilities.ITEM_HANDLER, endpoint.pos(), endpoint.side());
+            if (handler != null) {
+                handlers.add(new HandlerEndpoint(endpoint.pos(), endpoint.side(), handler));
+            }
+        }
+        return handlers;
+    }
+
+    private static List<Endpoint> discoverInputEndpoints(Level level, BlockPos startPos) {
         Set<Endpoint> endpoints = new LinkedHashSet<>();
         Set<BlockPos> visited = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
@@ -201,7 +310,7 @@ public final class PipeTransferUtil {
             BlockPos current = queue.removeFirst();
             for (Direction direction : Direction.values()) {
                 BlockPos next = current.relative(direction).immutable();
-                if (!visited.add(next)) {
+                if (!visited.add(next) || !level.hasChunkAt(next)) {
                     continue;
                 }
 
@@ -220,22 +329,14 @@ public final class PipeTransferUtil {
                 }
             }
         }
-
-        List<HandlerEndpoint> handlers = new ArrayList<>(endpoints.size());
-        for (Endpoint endpoint : endpoints) {
-            IItemHandler handler = com.industrialcrops.util.ForgeCapabilityUtil.find(level, ForgeCapabilities.ITEM_HANDLER, endpoint.pos(), endpoint.side());
-            if (handler != null) {
-                handlers.add(new HandlerEndpoint(endpoint.pos(), endpoint.side(), handler));
-            }
-        }
-        return handlers;
+        return List.copyOf(endpoints);
     }
 
     private static List<HandlerEndpoint> getAdjacentEndpoints(Level level, BlockPos basic_pipePos) {
         List<HandlerEndpoint> endpoints = new ArrayList<>(Direction.values().length);
         for (Direction direction : Direction.values()) {
             BlockPos neighborPos = basic_pipePos.relative(direction);
-            if (isPipe(level.getBlockState(neighborPos))) {
+            if (!level.hasChunkAt(neighborPos) || isPipe(level.getBlockState(neighborPos))) {
                 continue;
             }
             Direction side = direction.getOpposite();
@@ -250,21 +351,10 @@ public final class PipeTransferUtil {
     private static void collectAdjacentEndpointKeys(Level level, BlockPos basic_pipePos, Set<Endpoint> endpoints) {
         for (Direction direction : Direction.values()) {
             BlockPos neighborPos = basic_pipePos.relative(direction);
-            if (!isPipe(level.getBlockState(neighborPos))) {
+            if (level.hasChunkAt(neighborPos) && !isPipe(level.getBlockState(neighborPos))) {
                 endpoints.add(new Endpoint(neighborPos.immutable(), direction.getOpposite()));
             }
         }
-    }
-
-    private static List<Candidate> getExtractableCandidates(IItemHandler handler, int maxAmount) {
-        List<Candidate> candidates = new ArrayList<>();
-        for (int slot = 0; slot < handler.getSlots(); slot++) {
-            ItemStack extracted = handler.extractItem(slot, maxAmount, true);
-            if (!extracted.isEmpty()) {
-                candidates.add(new Candidate(slot, extracted));
-            }
-        }
-        return candidates;
     }
 
     private static int getInsertableAmount(IItemHandler handler, ItemStack stack) {
@@ -273,7 +363,7 @@ public final class PipeTransferUtil {
         }
 
         int original = stack.getCount();
-        ItemStack remaining = stack.copy();
+        ItemStack remaining = stack;
         for (int slot = 0; slot < handler.getSlots() && !remaining.isEmpty(); slot++) {
             remaining = handler.insertItem(slot, remaining, true);
         }
@@ -322,12 +412,29 @@ public final class PipeTransferUtil {
         return isReinforcedPipe(state) ? REINFORCED_TRANSFER_RATE : BASIC_TRANSFER_RATE;
     }
 
-    private record Endpoint(BlockPos pos, @Nullable Direction side) {
+    public record Endpoint(BlockPos pos, @Nullable Direction side) {
     }
 
     private record HandlerEndpoint(BlockPos pos, @Nullable Direction side, IItemHandler handler) {
     }
 
-    private record Candidate(int slot, ItemStack stack) {
+    private static final class ItemTypeKey {
+        private final ItemStack sample;
+        private final int hash;
+
+        private ItemTypeKey(ItemStack sample) {
+            this.sample = sample;
+            this.hash = 31 * System.identityHashCode(sample.getItem()) + Objects.hashCode(sample.getTag());
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return this == obj || (obj instanceof ItemTypeKey other && ItemStack.isSameItemSameTags(sample, other.sample));
+        }
     }
 }

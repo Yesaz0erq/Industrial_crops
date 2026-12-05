@@ -231,6 +231,7 @@ public final class ModItems {
    public static final DeferredItem<BlockItem> CROP_ANALYSIS_DEVICE = registerBlockItem("crop_analysis_device", ModBlocks.CROP_ANALYSIS_DEVICE);
    public static final DeferredItem<BlockItem> MELON_MODIFICATION_DEVICE = registerBlockItem("melon_modification_device", ModBlocks.MELON_MODIFICATION_DEVICE);
    public static final DeferredItem<BlockItem> MIXER = registerBlockItem("mixer", ModBlocks.MIXER);
+   public static final DeferredItem<BlockItem> IRON_MIXER = registerBlockItem("iron_mixer", ModBlocks.IRON_MIXER);
    public static final DeferredItem<BlockItem> INDUSTRIAL_CROP_STORAGE_ARRAY = registerBlockItem(
       "basic_storage_component", ModBlocks.INDUSTRIAL_CROP_STORAGE_ARRAY
    );

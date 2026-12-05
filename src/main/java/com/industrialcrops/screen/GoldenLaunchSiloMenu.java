@@ -16,7 +16,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 /** Synchronizes ammunition, four upgrade slots, coordinate mode and target state. */
-public final class GoldenLaunchSiloMenu extends AbstractContainerMenu {
+public final class GoldenLaunchSiloMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int ROCKET_X = 18;
     public static final int ROCKET_Y = 36;
     public static final int UPGRADE_X = -58;
@@ -185,7 +186,7 @@ public final class GoldenLaunchSiloMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), siloPos), player, ModBlocks.GOLDEN_LAUNCH_SILO.get());
+        return stillValid(this.levelAccess.get(player.level(), siloPos), player, ModBlocks.GOLDEN_LAUNCH_SILO.get());
     }
 
     private static DataSlot dataSlot(java.util.function.IntSupplier getter, java.util.function.IntConsumer setter) {

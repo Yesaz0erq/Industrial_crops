@@ -452,10 +452,6 @@ public final class GoldenLaunchSiloBlockEntity extends BlockEntity implements Me
 
     private void setChangedAndSync() {
         setChanged();
-        if (level != null) {
-            BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
-        }
     }
 
     private void ensureTargetMarker() {

@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.SlotItemHandler;
 
 public final class AnimalBreederMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private final AnimalBreederBlockEntity machine;
     public AnimalBreederMenu(int id,Inventory inv,FriendlyByteBuf buf){this(id,inv,(AnimalBreederBlockEntity)inv.player.level().getBlockEntity(buf.readBlockPos()));}
     public AnimalBreederMenu(int id,Inventory inv,AnimalBreederBlockEntity machine){
@@ -20,7 +21,7 @@ public final class AnimalBreederMenu extends AbstractContainerMenu {
     }
     public AnimalBreederBlockEntity machine(){return machine;}
     @Override public boolean stillValid(Player p){return machine!=null&&!machine.isRemoved()&&p.level()==machine.getLevel()
-            &&stillValid(ContainerLevelAccess.create(machine.getLevel(),machine.getBlockPos()),p,ModBlocks.ANIMAL_BREEDER.get());}
+            &&stillValid(this.levelAccess.get(machine.getLevel(),machine.getBlockPos()),p,ModBlocks.ANIMAL_BREEDER.get());}
     public void configure(Player p,int limit,boolean wide,boolean enabled,boolean harvest,boolean slaughter){
         if(!p.level().isClientSide&&stillValid(p)&&limit>=2&&limit<=4096)machine.configure(limit,wide,enabled,harvest,slaughter);
     }

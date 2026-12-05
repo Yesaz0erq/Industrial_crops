@@ -70,7 +70,7 @@ public final class ModBlockEntities {
       () -> Builder.of(GourdModificationDeviceBlockEntity::new, new Block[]{(Block)ModBlocks.MELON_MODIFICATION_DEVICE.get()}).build(null)
    );
    public static final RegistryObject<BlockEntityType<MixerBlockEntity>> MIXER = BLOCK_ENTITIES.register(
-      "mixer", () -> Builder.of(MixerBlockEntity::new, new Block[]{(Block)ModBlocks.MIXER.get()}).build(null)
+      "mixer", () -> Builder.of(MixerBlockEntity::new, ModBlocks.MIXER.get(), ModBlocks.IRON_MIXER.get()).build(null)
    );
    public static final RegistryObject<BlockEntityType<BasicCropStorageArrayBlockEntity>> INDUSTRIAL_CROP_STORAGE_ARRAY = BLOCK_ENTITIES.register(
       "basic_storage_component",

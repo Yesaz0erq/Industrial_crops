@@ -59,6 +59,7 @@ public final class AutomaticPlanterBlock extends BaseEntityBlock {
     public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type
     ) {
+        if (level.isClientSide()) return null;
         return createTickerHelper(type, ModBlockEntities.AUTOMATIC_PLANTER.get(),
                 AutomaticPlanterBlockEntity::tick);
     }

@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class AutomaticPlanterMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private static final int MACHINE_SLOT_COUNT = AutomaticPlanterBlockEntity.SEED_SLOT_COUNT;
     private static final int PLAYER_INVENTORY_START = MACHINE_SLOT_COUNT;
     private static final int PLAYER_INVENTORY_END = PLAYER_INVENTORY_START + 27;
@@ -98,7 +99,7 @@ public final class AutomaticPlanterMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.AUTOMATIC_PLANTER.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.AUTOMATIC_PLANTER.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

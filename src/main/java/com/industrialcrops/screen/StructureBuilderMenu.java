@@ -15,9 +15,12 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class StructureBuilderMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int MACHINE_SLOTS=StructureBuilderBlockEntity.SLOTS;
     private final StructureBuilderBlockEntity machine;
     private final int[] data=new int[9+StructureBuilderBlockEntity.MATERIAL_ROWS*2];
+    private final int[] cachedMaterialIds=new int[StructureBuilderBlockEntity.MATERIAL_ROWS];
+    private final ItemStack[] cachedMaterials=new ItemStack[StructureBuilderBlockEntity.MATERIAL_ROWS];
     public StructureBuilderMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, (StructureBuilderBlockEntity)inventory.player.level().getBlockEntity(buffer.readBlockPos()));
     }
@@ -63,7 +66,16 @@ public final class StructureBuilderMenu extends AbstractContainerMenu {
     public boolean running() { return status()==StructureBuilderBlockEntity.RUNNING; }
     public int progress() { return field(4); }
     public int total() { return field(5); }
-    public ItemStack material(int row) { return field(6+row*2)==0 ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.byId(field(6+row*2))); }
+    public ItemStack material(int row) {
+        int id = field(6 + row * 2);
+        if (id == 0) return ItemStack.EMPTY;
+        ItemStack cached = cachedMaterials[row];
+        if (cached != null && cachedMaterialIds[row] == id) return cached;
+        ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.byId(id));
+        cachedMaterialIds[row] = id;
+        cachedMaterials[row] = stack;
+        return stack;
+    }
     public int needed(int row) { return field(7+row*2); }
     public int stock(ItemStack material) {
         int count=0;
@@ -90,6 +102,6 @@ public final class StructureBuilderMenu extends AbstractContainerMenu {
         return copy;
     }
     @Override public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(),machine.getBlockPos()),player,ModBlocks.STRUCTURE_BUILDER.get());
+        return stillValid(this.levelAccess.get(player.level(),machine.getBlockPos()),player,ModBlocks.STRUCTURE_BUILDER.get());
     }
 }

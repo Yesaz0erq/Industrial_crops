@@ -51,6 +51,13 @@ public final class CarroteCuriosItems {
    public static final DeferredItem<Item> BREACH = register("breach_carrote");
    public static final DeferredItem<Item> ARMOR_PIERCING = register("armor_piercing_carrote");
    public static final DeferredItem<Item> EXPEL = register("expel_carrote");
+   public static final DeferredItem<Item> FIRE_PROTECTION = register("fire_protection_carrote");
+   public static final DeferredItem<Item> SWIFT = register("swift_carrote");
+   public static final DeferredItem<Item> HASTE = register("haste_carrote");
+   public static final DeferredItem<Item> MAGNET = register("magnet_carrote");
+   public static final DeferredItem<Item> REACH = register("reach_carrote");
+   public static final DeferredItem<Item> VAMPIRE = register("vampire_carrote");
+   public static final DeferredItem<Item> PURIFY = register("purify_carrote");
    public static final DeferredItem<Item> ULTIMATE = ITEMS.register("ultimate_carrote", CarroteCuriosItems.UltimateAccessory::new);
 
    public static int defaultQuality(Item var0) {
@@ -58,16 +65,25 @@ public final class CarroteCuriosItems {
          return 5;
       } else if (var0 == THIEF.get() || var0 == ARMOR_PIERCING.get() || var0 == EXPEL.get()) {
          return 4;
-      } else if (var0 == AMMO.get() || var0 == BREACH.get()) {
+      } else if (var0 == AMMO.get() || var0 == BREACH.get() || var0 == VAMPIRE.get() || var0 == PURIFY.get()) {
          return 3;
-      } else if (var0 == UNBREAKABLE.get() || var0 == RESISTANCE.get()) {
+      } else if (var0 == UNBREAKABLE.get() || var0 == RESISTANCE.get() || var0 == MAGNET.get() || var0 == REACH.get()) {
          return 2;
       } else if (var0 == HELMET.get()) {
          return 3;
       } else if (var0 == POWER.get() || var0 == BLAST.get() || var0 == FLIGHT.get() || var0 == GREED.get()) {
          return 2;
       } else {
-         return var0 != SUBSTITUTE.get() && var0 != FALL.get() && var0 != ENCHANTING.get() && var0 != STEEL.get() && var0 != ARCANE.get() ? 0 : 1;
+         return var0 != SUBSTITUTE.get()
+               && var0 != FALL.get()
+               && var0 != ENCHANTING.get()
+               && var0 != STEEL.get()
+               && var0 != ARCANE.get()
+               && var0 != FIRE_PROTECTION.get()
+               && var0 != SWIFT.get()
+               && var0 != HASTE.get()
+            ? 0
+            : 1;
       }
    }
 

@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 
 public final class GoldPlasmaExtractorMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private final GoldPlasmaExtractorBlockEntity extractor;
     private final BlockPos pos;
     private final ContainerData data;
@@ -58,5 +59,5 @@ public final class GoldPlasmaExtractorMenu extends AbstractContainerMenu {
         if (stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged();
         return stack.getCount() == copy.getCount() ? ItemStack.EMPTY : copy;
     }
-    @Override public boolean stillValid(Player player) { return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.GOLD_PLASMA_EXTRACTOR.get()); }
+    @Override public boolean stillValid(Player player) { return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.GOLD_PLASMA_EXTRACTOR.get()); }
 }

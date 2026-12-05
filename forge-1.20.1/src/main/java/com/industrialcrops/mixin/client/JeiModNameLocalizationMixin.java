@@ -15,13 +15,13 @@ public abstract class JeiModNameLocalizationMixin {
     @Inject(method = "getModNameForModId(Ljava/lang/String;)Ljava/lang/String;", at = @At("HEAD"),
             cancellable = true, remap = false, require = 0)
     private void industrialcrops$localizeCarroteName(String modId, CallbackInfoReturnable<String> callback) {
+        boolean isCarrote = "carrote".equals(modId);
+        if (!isCarrote && !"carrote_curios".equals(modId)) {
+            return;
+        }
         if (!"zh_cn".equals(Minecraft.getInstance().getLanguageManager().getSelected())) {
             return;
         }
-        if ("carrote".equals(modId)) {
-            callback.setReturnValue(I18n.get("itemGroup.carrote.carrote"));
-        } else if ("carrote_curios".equals(modId)) {
-            callback.setReturnValue(I18n.get("itemGroup.carrote_curios.section"));
-        }
+        callback.setReturnValue(I18n.get(isCarrote ? "itemGroup.carrote.carrote" : "itemGroup.carrote_curios.section"));
     }
 }

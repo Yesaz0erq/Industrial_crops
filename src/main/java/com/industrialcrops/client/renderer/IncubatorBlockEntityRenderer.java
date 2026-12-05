@@ -6,6 +6,8 @@ import com.industrialcrops.IndustrialCrops;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -14,6 +16,8 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 
 public final class IncubatorBlockEntityRenderer implements BlockEntityRenderer<IncubatorBlockEntity> {
@@ -21,9 +25,9 @@ public final class IncubatorBlockEntityRenderer implements BlockEntityRenderer<I
             IndustrialCrops.MOD_ID,
             "textures/block/slime_converter_front.png"
     );
-    private Slime displaySlime;
-    private int displayedType = -1;
-    private int displayedSize = -1;
+    private static final RenderType GLASS_RENDER_TYPE = RenderType.entityTranslucent(GLASS_TEXTURE);
+    private final Int2ObjectMap<Slime> displaySlimes = new Int2ObjectOpenHashMap<>();
+    private @Nullable Level cachedLevel;
 
     public IncubatorBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -45,7 +49,7 @@ public final class IncubatorBlockEntityRenderer implements BlockEntityRenderer<I
         // Negating here keeps the rendered glass/slime aligned with the rotated frame on every axis.
         float facingRotation = -slime_conversion_device.getBlockState().getValue(IncubatorBlock.FACING).toYRot();
         if (slime_conversion_device.hasSlime()) {
-            refreshEntity(slime_conversion_device);
+            Slime displaySlime = getDisplaySlime(slime_conversion_device);
             if (displaySlime != null) {
                 displaySlime.tickCount = (int) (slime_conversion_device.getLevel().getGameTime() % Integer.MAX_VALUE);
                 displaySlime.setYRot(0.0F);
@@ -107,7 +111,7 @@ public final class IncubatorBlockEntityRenderer implements BlockEntityRenderer<I
         poseStack.translate(-0.5D, -0.5D, -0.5D);
 
         PoseStack.Pose pose = poseStack.last();
-        VertexConsumer vertices = buffers.getBuffer(RenderType.entityTranslucent(GLASS_TEXTURE));
+        VertexConsumer vertices = buffers.getBuffer(GLASS_RENDER_TYPE);
         float min = 0.125F;
         float max = 0.875F;
         float z = 0.94F;
@@ -145,19 +149,30 @@ public final class IncubatorBlockEntityRenderer implements BlockEntityRenderer<I
                 .setNormal(pose, normalX, normalY, normalZ);
     }
 
-    private void refreshEntity(IncubatorBlockEntity slime_conversion_device) {
-        if (displaySlime != null && displaySlime.level() == slime_conversion_device.getLevel()
-                && displayedType == slime_conversion_device.getSlimeType() && displayedSize == slime_conversion_device.getSlimeSize()) {
-            return;
+    private @Nullable Slime getDisplaySlime(IncubatorBlockEntity slime_conversion_device) {
+        Level level = slime_conversion_device.getLevel();
+        if (level == null) {
+            return null;
         }
-        EntityType<? extends Slime> type = IncubatorBlockEntity.getSlimeEntityType(slime_conversion_device.getSlimeType());
-        displaySlime = type.create(slime_conversion_device.getLevel());
-        if (displaySlime != null) {
-            displaySlime.setSize(slime_conversion_device.getSlimeSize(), true);
-            displaySlime.setYRot(0.0F);
-            displaySlime.setYHeadRot(0.0F);
+        if (cachedLevel != level) {
+            displaySlimes.clear();
+            cachedLevel = level;
         }
-        displayedType = slime_conversion_device.getSlimeType();
-        displayedSize = slime_conversion_device.getSlimeSize();
+        int slimeType = slime_conversion_device.getSlimeType();
+        int slimeSize = slime_conversion_device.getSlimeSize();
+        int key = (slimeType << 8) | (slimeSize & 0xFF);
+        Slime cached = displaySlimes.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        EntityType<? extends Slime> type = IncubatorBlockEntity.getSlimeEntityType(slimeType);
+        Slime created = type.create(level);
+        if (created != null) {
+            created.setSize(slimeSize, true);
+            created.setYRot(0.0F);
+            created.setYHeadRot(0.0F);
+            displaySlimes.put(key, created);
+        }
+        return created;
     }
 }

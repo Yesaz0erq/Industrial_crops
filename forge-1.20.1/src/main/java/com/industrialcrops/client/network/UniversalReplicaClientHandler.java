@@ -36,6 +36,7 @@ public final class UniversalReplicaClientHandler {
                 ? level.getBlockState(pos) : mirrored;
         BlockEntity loaded = BlockEntity.loadStatic(pos, constructionState, tag);
         if (loaded != null) {
+            UniversalReplicaData.registerClientMirror(loaded);
             level.removeBlockEntity(pos);
             level.setBlockEntity(loaded);
             UniversalReplicaData.setMirroredState(loaded, mirrored);

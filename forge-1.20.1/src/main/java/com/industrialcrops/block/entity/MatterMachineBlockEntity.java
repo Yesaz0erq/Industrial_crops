@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.machine.MachineItemPort;
 import com.industrialcrops.basic_pipe.PipeTransferUtil;
@@ -7,7 +8,9 @@ import com.industrialcrops.registry.ModItems;
 import com.industrialcrops.machine.SpeedUpgradeHelper;
 import com.industrialcrops.util.ForgeCapabilityUtil;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -51,7 +54,8 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
     public static final int ENERGY_PER_TICK = 50;
     public static final int DEFAULT_PROCESS_TICKS = 160;
     private static final int MAX_RECEIVE = com.industrialcrops.machine.PoweredMachineSupport.GOLD_INPUT;
-    private static final int ALL_SIDES = (1 << Direction.values().length) - 1;
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private static final int ALL_SIDES = (1 << DIRECTIONS.length) - 1;
 
     private final Kind kind;
     private int progress;
@@ -60,12 +64,12 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
     private ItemStack automaticCopyTarget = ItemStack.EMPTY;
     private int selectedNetworkIndex = -1;
     private int energyInputSides = ALL_SIDES;
-    // Several menu/data queries can ask for the terminal during one server tick.
-    // Memoizing only for that tick avoids repeated BFS scans without delaying
-    // topology changes across ticks.
+    // Cache both the same-tick lookup result and the shortest pipe path to the
+    // connected terminal so steady-state ticks validate in O(path length).
     private long terminalLookupTick = Long.MIN_VALUE;
     private @Nullable BlockPos cachedTerminalPos;
-    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, MAX_RECEIVE);
+    private @Nullable BlockPos[] cachedTerminalPath;
+    private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, MAX_RECEIVE, this::setChanged);
     private final ItemStackHandler inventory;
     private final ContainerData data = new ContainerData() {
         @Override
@@ -221,10 +225,10 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
     public boolean canStartOperation() {
         if (operationRequested) return false;
         if (kind == Kind.DIGITIZER && hasIndustrialCarrot()) return true;
-        if (findConnectedTerminal() == null) return false;
-        if (kind == Kind.DIGITIZER) return hasDigitizerInput() && availableEnergy(energyPerTick()) >= energyPerTick();
         ItemNetworkTerminalBlockEntity terminal = findConnectedTerminal();
-        return terminal != null && terminal.canOperateWith(this, selectedNetworkIndex)
+        if (terminal == null) return false;
+        if (kind == Kind.DIGITIZER) return hasDigitizerInput() && availableEnergy(energyPerTick()) >= energyPerTick();
+        return terminal.canOperateWith(this, selectedNetworkIndex)
                 && (kind == Kind.COPIER
                     ? availableEnergy(COPY_ENERGY) >= COPY_ENERGY
                     : availableEnergy(energyPerTick()) >= energyPerTick());
@@ -339,26 +343,30 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
 
     private void pullEnergyFromNeighbors() {
         if (level == null || energy.getEnergyStored() >= energy.getMaxEnergyStored()) return;
-        for (Direction direction : Direction.values()) {
+        for (Direction direction : DIRECTIONS) {
             if (!isEnergyInputEnabled(direction)) continue;
             int wanted = Math.min(MAX_RECEIVE, energy.getMaxEnergyStored() - energy.getEnergyStored());
+            if (wanted <= 0) break;
             BlockPos neighborPos = worldPosition.relative(direction);
-            int transferred = pullFromCapability(neighborPos, direction.getOpposite(), wanted);
+            if (!level.hasChunkAt(neighborPos)) continue;
+            BlockEntity neighborBe = level.getBlockEntity(neighborPos);
+            if (neighborBe == null) continue;
+            Direction opposite = direction.getOpposite();
+            int transferred = pullFromCapability(neighborBe, opposite, wanted);
             if (transferred <= 0) {
-                for (Direction candidateSide : Direction.values()) {
-                    if (candidateSide == direction.getOpposite()) continue;
-                    transferred = pullFromCapability(neighborPos, candidateSide, wanted);
+                for (Direction candidateSide : DIRECTIONS) {
+                    if (candidateSide == opposite) continue;
+                    transferred = pullFromCapability(neighborBe, candidateSide, wanted);
                     if (transferred > 0) break;
                 }
             }
-            if (transferred <= 0) pullFromCapability(neighborPos, null, wanted);
+            if (transferred <= 0) pullFromCapability(neighborBe, null, wanted);
             if (energy.getEnergyStored() >= energy.getMaxEnergyStored()) break;
         }
     }
 
-    private int pullFromCapability(BlockPos neighborPos, @Nullable Direction side, int wanted) {
-        IEnergyStorage neighbor = level == null ? null : ForgeCapabilityUtil.find(
-                level, ForgeCapabilities.ENERGY, neighborPos, side);
+    private int pullFromCapability(BlockEntity neighborBe, @Nullable Direction side, int wanted) {
+        IEnergyStorage neighbor = ForgeCapabilityUtil.find(neighborBe, ForgeCapabilities.ENERGY, side);
         if (neighbor == null || wanted <= 0) return 0;
         int available = neighbor.extractEnergy(wanted, true);
         int accepted = energy.receiveEnergy(available, true);
@@ -370,14 +378,28 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
     /** Uses directly connected FE first and only spends the machine buffer for a shortfall. */
     private boolean consumeEnergyPreferExternal(int amount) {
         if (amount <= 0) return true;
-        if (availableEnergy(amount) < amount) return false;
-        int remaining = amount;
-        for (Direction direction : Direction.values()) {
-            if (!isEnergyInputEnabled(direction) || remaining <= 0) continue;
-            IEnergyStorage source = findExternalSource(direction, remaining);
+        int internal = energy.getEnergyStored();
+        IEnergyStorage[] sources = null;
+        int sourceCount = 0;
+        int externalAvailable = 0;
+        for (Direction direction : DIRECTIONS) {
+            if (!isEnergyInputEnabled(direction)) continue;
+            int needed = amount - externalAvailable;
+            if (needed <= 0) break;
+            IEnergyStorage source = findExternalSource(direction, needed);
             if (source != null) {
-                remaining -= source.extractEnergy(remaining, false);
+                int offer = source.extractEnergy(needed, true);
+                if (offer > 0) {
+                    if (sources == null) sources = new IEnergyStorage[DIRECTIONS.length];
+                    sources[sourceCount++] = source;
+                    externalAvailable += offer;
+                }
             }
+        }
+        if (externalAvailable + internal < amount) return false;
+        int remaining = amount;
+        for (int i = 0; i < sourceCount && remaining > 0; i++) {
+            remaining -= sources[i].extractEnergy(remaining, false);
         }
         if (remaining > 0) energy.consume(remaining);
         setChanged();
@@ -386,7 +408,7 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
 
     private int availableEnergy(int limit) {
         int available = Math.min(limit, energy.getEnergyStored());
-        for (Direction direction : Direction.values()) {
+        for (Direction direction : DIRECTIONS) {
             if (!isEnergyInputEnabled(direction) || available >= limit) continue;
             IEnergyStorage source = findExternalSource(direction, limit - available);
             if (source != null) {
@@ -405,15 +427,18 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
     private @Nullable IEnergyStorage findExternalSource(Direction neighborDirection, int wanted) {
         if (level == null || wanted <= 0) return null;
         BlockPos neighborPos = worldPosition.relative(neighborDirection);
+        if (!level.hasChunkAt(neighborPos)) return null;
+        BlockEntity neighborBe = level.getBlockEntity(neighborPos);
+        if (neighborBe == null) return null;
         Direction preferred = neighborDirection.getOpposite();
-        IEnergyStorage source = com.industrialcrops.util.ForgeCapabilityUtil.find(level, ForgeCapabilities.ENERGY, neighborPos, preferred);
+        IEnergyStorage source = ForgeCapabilityUtil.find(neighborBe, ForgeCapabilities.ENERGY, preferred);
         if (canSupply(source, wanted)) return source;
-        for (Direction candidate : Direction.values()) {
+        for (Direction candidate : DIRECTIONS) {
             if (candidate == preferred) continue;
-            source = com.industrialcrops.util.ForgeCapabilityUtil.find(level, ForgeCapabilities.ENERGY, neighborPos, candidate);
+            source = ForgeCapabilityUtil.find(neighborBe, ForgeCapabilities.ENERGY, candidate);
             if (canSupply(source, wanted)) return source;
         }
-        source = com.industrialcrops.util.ForgeCapabilityUtil.find(level, ForgeCapabilities.ENERGY, neighborPos, null);
+        source = ForgeCapabilityUtil.find(neighborBe, ForgeCapabilities.ENERGY, null);
         return canSupply(source, wanted) ? source : null;
     }
 
@@ -465,33 +490,70 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
         if (level == null) return null;
         long gameTime = level.getGameTime();
         if (terminalLookupTick == gameTime) {
-            if (cachedTerminalPos == null) return null;
+            if (cachedTerminalPos == null || !level.hasChunkAt(cachedTerminalPos)) return null;
             BlockEntity cached = level.getBlockEntity(cachedTerminalPos);
             return cached instanceof ItemNetworkTerminalBlockEntity terminal ? terminal : null;
         }
         terminalLookupTick = gameTime;
+        ItemNetworkTerminalBlockEntity validated = validateCachedTerminalPath();
+        if (validated != null) {
+            cachedTerminalPos = validated.getBlockPos();
+            return validated;
+        }
         cachedTerminalPos = null;
+        cachedTerminalPath = null;
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> visited = new HashSet<>();
+        Map<BlockPos, BlockPos> parent = new HashMap<>();
         queue.add(worldPosition);
         visited.add(worldPosition);
         while (!queue.isEmpty() && visited.size() <= 512) {
             BlockPos current = queue.removeFirst();
-            for (Direction direction : Direction.values()) {
+            for (Direction direction : DIRECTIONS) {
                 BlockPos next = current.relative(direction);
-                if (!level.hasChunkAt(next) || visited.contains(next)) continue;
-                BlockEntity entity = level.getBlockEntity(next);
-                if (entity instanceof ItemNetworkTerminalBlockEntity terminal) {
-                    cachedTerminalPos = next.immutable();
-                    return terminal;
-                }
-                if (PipeTransferUtil.isPipe(level.getBlockState(next))) {
-                    visited.add(next);
+                if (!level.hasChunkAt(next) || !visited.add(next)) continue;
+                BlockState nextState = level.getBlockState(next);
+                if (PipeTransferUtil.isPipe(nextState)) {
+                    parent.put(next, current);
                     queue.addLast(next);
+                } else if (nextState.hasBlockEntity()
+                        && level.getBlockEntity(next) instanceof ItemNetworkTerminalBlockEntity terminal) {
+                    cachedTerminalPos = next.immutable();
+                    cachedTerminalPath = buildPath(parent, current, cachedTerminalPos);
+                    return terminal;
                 }
             }
         }
         return null;
+    }
+
+    private @Nullable ItemNetworkTerminalBlockEntity validateCachedTerminalPath() {
+        BlockPos[] path = cachedTerminalPath;
+        if (level == null || path == null || path.length == 0) return null;
+        int last = path.length - 1;
+        for (int i = 0; i < last; i++) {
+            BlockPos pipePos = path[i];
+            if (!level.hasChunkAt(pipePos) || !PipeTransferUtil.isPipe(level.getBlockState(pipePos))) return null;
+        }
+        BlockPos targetPos = path[last];
+        if (!level.hasChunkAt(targetPos)) return null;
+        BlockEntity entity = level.getBlockEntity(targetPos);
+        return entity instanceof ItemNetworkTerminalBlockEntity terminal ? terminal : null;
+    }
+
+    private BlockPos[] buildPath(Map<BlockPos, BlockPos> parent, BlockPos beforeTarget, BlockPos targetPos) {
+        int len = 1;
+        for (BlockPos cursor = beforeTarget; !cursor.equals(worldPosition); cursor = parent.get(cursor)) {
+            if (cursor == null) return new BlockPos[]{ targetPos };
+            len++;
+        }
+        BlockPos[] path = new BlockPos[len];
+        path[len - 1] = targetPos;
+        int idx = len - 2;
+        for (BlockPos cursor = beforeTarget; idx >= 0; cursor = parent.get(cursor)) {
+            path[idx--] = cursor.immutable();
+        }
+        return path;
     }
 
     private final MachineItemPort automation;
@@ -598,14 +660,4 @@ public abstract class MatterMachineBlockEntity extends BlockEntity implements Me
         return new MatterMachineMenu(id, inv, this, worldPosition);
     }
 
-    public final class MachineEnergyStorage extends EnergyStorage {
-        private MachineEnergyStorage(int capacity, int maxReceive) { super(capacity, maxReceive, 0); }
-        private void setStored(int value) { energy = Math.max(0, Math.min(capacity, value)); }
-        private void consume(int amount) { energy = Math.max(0, energy - amount); }
-        @Override public int receiveEnergy(int maxReceive, boolean simulate) {
-            int received = super.receiveEnergy(maxReceive, simulate);
-            if (received > 0 && !simulate) MatterMachineBlockEntity.this.setChanged();
-            return received;
-        }
-    }
 }

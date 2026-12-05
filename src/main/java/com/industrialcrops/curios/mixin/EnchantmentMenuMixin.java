@@ -34,9 +34,10 @@ public abstract class EnchantmentMenuMixin {
 
     @Inject(method = "getEnchantmentList", at = @At("RETURN"), cancellable = true)
     private void carroteCurios$arcane(RegistryAccess access, ItemStack stack, int slot, int level, CallbackInfoReturnable<List<EnchantmentInstance>> cir) {
-        if (CarroteCuriosEffects.has(carroteCurios$player, CarroteCuriosItems.ARCANE)) {
+        int boost = CarroteCuriosEffects.count(carroteCurios$player, CarroteCuriosItems.ARCANE);
+        if (boost > 0) {
             cir.setReturnValue(cir.getReturnValue().stream()
-                    .map(entry -> new EnchantmentInstance(entry.enchantment, Math.min(255, entry.level + CarroteCuriosEffects.count(carroteCurios$player, CarroteCuriosItems.ARCANE)))).toList());
+                    .map(entry -> new EnchantmentInstance(entry.enchantment, Math.min(255, entry.level + boost))).toList());
         }
     }
 }

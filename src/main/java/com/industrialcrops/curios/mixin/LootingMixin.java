@@ -16,8 +16,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LootingMixin {
     @Inject(method = "getEnchantmentLevel", at = @At("RETURN"), cancellable = true)
     private static void carroteCurios$looting(Holder<Enchantment> enchantment, LivingEntity entity, CallbackInfoReturnable<Integer> cir) {
-        if (enchantment.is(Enchantments.LOOTING) && CarroteCuriosEffects.has(entity, CarroteCuriosItems.GREED)) {
-            cir.setReturnValue(Math.max(3 * CarroteCuriosEffects.count(entity, CarroteCuriosItems.GREED), cir.getReturnValue()));
+        if (enchantment.is(Enchantments.LOOTING)) {
+            int count = CarroteCuriosEffects.count(entity, CarroteCuriosItems.GREED);
+            if (count > 0) {
+                cir.setReturnValue(Math.max(3 * count, cir.getReturnValue()));
+            }
         }
     }
 }

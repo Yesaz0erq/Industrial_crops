@@ -13,6 +13,10 @@ import net.minecraft.world.item.ItemStack;
 
 public final class BasicControlDeviceScreen extends IndustrialContainerScreen<BasicControlDeviceMenu> {
     private static final ResourceLocation BACKGROUND = IndustrialGuiStyle.containerTexture("basic_control_device");
+    private static final Component CARROT_LABEL = Component.translatable("gui.industrialcrops.storage.industrial_carrot");
+    private static final Component POTATO_LABEL = Component.translatable("gui.industrialcrops.storage.industrial_potato");
+    private final ItemStack carrotIcon = new ItemStack(ModItems.INDUSTRIAL_CARROT.get());
+    private final ItemStack potatoIcon = new ItemStack(ModItems.INDUSTRIAL_POTATO.get());
     private final List<Button> actionButtons = new ArrayList<>();
 
     public BasicControlDeviceScreen(BasicControlDeviceMenu menu, Inventory playerInventory, Component title) {
@@ -51,8 +55,8 @@ public final class BasicControlDeviceScreen extends IndustrialContainerScreen<Ba
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         super.renderLabels(graphics, mouseX, mouseY);
-        drawEntry(graphics, new ItemStack(ModItems.INDUSTRIAL_CARROT.get()), Component.translatable("gui.industrialcrops.storage.industrial_carrot"), menu.getIndustrialCarrotCount(), 18);
-        drawEntry(graphics, new ItemStack(ModItems.INDUSTRIAL_POTATO.get()), Component.translatable("gui.industrialcrops.storage.industrial_potato"), menu.getIndustrialPotatoCount(), 44);
+        drawEntry(graphics, carrotIcon, CARROT_LABEL, menu.getIndustrialCarrotCount(), 18);
+        drawEntry(graphics, potatoIcon, POTATO_LABEL, menu.getIndustrialPotatoCount(), 44);
     }
 
     @Override

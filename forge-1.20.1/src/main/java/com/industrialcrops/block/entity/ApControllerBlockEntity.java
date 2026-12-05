@@ -26,6 +26,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
    protected final ApUpgrades upgrades = new ApUpgrades(this::upgradesChanged);
    protected ApStructure.Status structure = new ApStructure.Status(0, 0, false, false);
    private ApStructure.Layout cachedLayout;
+   private @org.jetbrains.annotations.Nullable BlockPos cachedWaterPos;
    private boolean structureDirty = true;
    private boolean projection = true;
    private int clientExpansionTier;
@@ -46,6 +47,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
       Direction direction = this.facing();
       if (this.cachedLayout == null || this.cachedLayout.tier() != tier || this.cachedLayout.facing() != direction) {
          this.cachedLayout = ApStructure.layout(this.worldPosition, direction, this.structureType(), tier);
+         this.cachedWaterPos = null;
          this.structureDirty = true;
          this.structure = ApStructure.Status.empty(this.structureType(), tier);
          this.onStructureChanged();
@@ -72,7 +74,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
 
    protected void checkStructure() {
       if (this.level != null && !this.level.isClientSide()) {
-         this.setStructureStatus(this.layout().check(this.level));
+         this.setStructureStatus(this.layout().check(this.level, this.cachedWaterPos, water -> this.cachedWaterPos = water));
          this.structureDirty = false;
       }
    }
@@ -86,12 +88,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
    }
 
    protected boolean workAreaLoaded() {
-      if (this.level == null) return false;
-      for (long key : ApUpgrades.footprintChunks(this.layout().bounds())) {
-         ChunkPos chunk = new ChunkPos(key);
-         if (!this.level.hasChunk(chunk.x, chunk.z)) return false;
-      }
-      return true;
+      return this.level != null && this.layout().allChunksLoaded(this.level);
    }
 
    protected boolean workPosLoaded(BlockPos pos) {
@@ -99,7 +96,9 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
          && this.level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
    }
 
-   protected boolean shouldCheckStructure(long time) { return time % 20L == 0L; }
+   protected boolean shouldCheckStructure(long time) {
+      return Math.floorMod(time + this.worldPosition.asLong(), 20L) == 0L;
+   }
 
    protected void tickCommon(ServerLevel level, long time) {
       ApStructure.Layout current = this.layout();
@@ -157,9 +156,10 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
 
          for (Direction var8 : Direction.values()) {
             BlockPos var9 = this.worldPosition.relative(var8);
-            if (!this.level.hasChunk(var9.getX() >> 4, var9.getZ() >> 4)) continue;
-            if (!(this.level.getBlockEntity(var9) instanceof ApControllerBlockEntity)) {
-               IItemHandler var10 = (IItemHandler)com.industrialcrops.machine.ForgeCapabilityAccess.itemHandler(this.level, var9, var8.getOpposite());
+            if (!this.level.hasChunkAt(var9)) continue;
+            net.minecraft.world.level.block.entity.BlockEntity neighborBe = this.level.getBlockEntity(var9);
+            if (neighborBe != null && !(neighborBe instanceof ApControllerBlockEntity)) {
+               IItemHandler var10 = com.industrialcrops.util.ForgeCapabilityUtil.find(neighborBe, net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER, var8.getOpposite());
                if (var10 != null) {
                   for (int var11 = var2; var11 < var2 + var3; var11++) {
                      ItemStack var12 = var1.getStackInSlot(var11);

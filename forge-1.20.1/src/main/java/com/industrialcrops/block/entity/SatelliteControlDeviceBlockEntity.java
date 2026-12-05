@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 import com.industrialcrops.block.SatelliteControlDeviceBlock;
 import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.screen.SatelliteControlMenu;
@@ -42,7 +43,7 @@ public final class SatelliteControlDeviceBlockEntity extends BlockEntity impleme
    public static final int FLAG_TERMINAL = 4;
    public static final int FLAG_RUNNING = 8;
    public static final int FLAG_LOST = 16;
-   private final SatelliteControlDeviceBlockEntity.Energy energy = new SatelliteControlDeviceBlockEntity.Energy();
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(1000000, 50000, this::setChanged);
    private int area = 1;
    private boolean running;
    private int progress;
@@ -277,29 +278,11 @@ public final class SatelliteControlDeviceBlockEntity extends BlockEntity impleme
    }
    public void load(CompoundTag tag) {
       super.load(tag);
-      this.energy.set(tag.getInt("Energy"));
+      this.energy.setStored(tag.getInt("Energy"));
       this.area = Math.max(1, Math.min(3, tag.getInt("Area")));
       this.running = tag.getBoolean("Running");
       this.progress = tag.getInt("Progress");
       this.mined = tag.getLong("Mined");
-   }
-   private final class Energy extends EnergyStorage {
-      Energy() {
-         super(1000000, 50000, 0);
-      }
-      void set(int value) {
-         this.energy = Math.max(0, Math.min(this.capacity, value));
-      }
-      void consume(int amount) {
-         this.energy = Math.max(0, this.energy - amount);
-      }
-      public int receiveEnergy(int amount, boolean simulate) {
-         int accepted = super.receiveEnergy(amount, simulate);
-         if (!simulate && accepted > 0) {
-            SatelliteControlDeviceBlockEntity.this.setChanged();
-         }
-         return accepted;
-      }
    }
    private net.minecraftforge.common.util.LazyOptional<net.minecraftforge.energy.IEnergyStorage> forgeCap0 = net.minecraftforge.common.util.LazyOptional.of(() -> energy());
    @Override public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> capability, net.minecraft.core.Direction side) {

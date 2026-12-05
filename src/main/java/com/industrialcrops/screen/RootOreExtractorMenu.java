@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class RootOreExtractorMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private static final int INPUT_SLOT = RootOreExtractorBlockEntity.INPUT_SLOT;
     private static final int CATALYST_SLOT = RootOreExtractorBlockEntity.CATALYST_SLOT;
     private static final int BAG_SLOT = RootOreExtractorBlockEntity.BAG_SLOT;
@@ -186,7 +187,7 @@ public final class RootOreExtractorMenu extends AbstractContainerMenu implements
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.ROOT_ORE_EXTRACTOR.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.ROOT_ORE_EXTRACTOR.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

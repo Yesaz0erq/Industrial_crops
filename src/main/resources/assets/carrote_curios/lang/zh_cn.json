@@ -61,5 +61,19 @@
   "tooltip.carrote_curios.armor_piercing_carrote": "造成伤害时无视护甲、抗性提升、减伤、限伤、免伤及护盾吸收，直接结算生命伤害。",
   "tooltip.carrote_curios.ultimate_usage": "右键打开收纳袋。可收纳罗贝，不能放入终极胡罗贝；始终预留一排空格，同类能力不叠加。",
   "item.carrote_curios.expel_carrote": "驱散罗贝",
-  "tooltip.carrote_curios.expel_carrote": "攻击时清除目标身上的所有药水效果，无论增益还是减益。"
+  "tooltip.carrote_curios.expel_carrote": "攻击时清除目标身上的所有药水效果，无论增益还是减益。",
+  "item.carrote_curios.fire_protection_carrote": "耐火罗贝",
+  "tooltip.carrote_curios.fire_protection_carrote": "免疫所有火焰与岩浆伤害，并自动熄灭身上的火焰。",
+  "item.carrote_curios.swift_carrote": "疾风罗贝",
+  "tooltip.carrote_curios.swift_carrote": "移动速度 +35%，并可直接跨上完整方块。",
+  "item.carrote_curios.haste_carrote": "急迫罗贝",
+  "tooltip.carrote_curios.haste_carrote": "挖掘速度 +100%，攻击速度 +20%。",
+  "item.carrote_curios.magnet_carrote": "磁吸罗贝",
+  "tooltip.carrote_curios.magnet_carrote": "自动将 8 格内的掉落物与经验球吸附到身边（潜行时暂停）。",
+  "item.carrote_curios.reach_carrote": "延伸罗贝",
+  "tooltip.carrote_curios.reach_carrote": "方块交互距离 +3 格，实体攻击距离 +2 格。",
+  "item.carrote_curios.vampire_carrote": "吸血罗贝",
+  "tooltip.carrote_curios.vampire_carrote": "造成伤害时，回复相当于伤害 20% 的生命值。",
+  "item.carrote_curios.purify_carrote": "净化罗贝",
+  "tooltip.carrote_curios.purify_carrote": "免疫并自动清除所有负面药水效果。"
 }

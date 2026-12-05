@@ -18,6 +18,9 @@ public final class SatelliteNetworkData extends SavedData {
    public static final int[] REACH = new int[]{0, 1, 2, 3};
    public static final int AREAS = 3;
    private final int[] launched = new int[4];
+   private final int[] activeCounts = new int[4];
+   private final long[] durabilitySums = new long[4];
+   private final long[] maxDurabilitySums = new long[4];
    private final List<SatelliteNetworkData.Satellite> satellites = new ArrayList<>();
    private int nextId = 1;
    private int destroyed;
@@ -40,11 +43,20 @@ public final class SatelliteNetworkData extends SavedData {
       return tier >= 1 && tier <= 3 ? REACH[tier] : 0;
    }
 
+   private void addSatellite(SatelliteNetworkData.Satellite satellite) {
+      this.satellites.add(satellite);
+      if (satellite.tier >= 1 && satellite.tier <= 3) {
+         this.activeCounts[satellite.tier]++;
+         this.durabilitySums[satellite.tier] += (long)satellite.durability;
+         this.maxDurabilitySums[satellite.tier] += (long)satellite.maxDurability;
+      }
+   }
+
    public void launch(int tier, int durability, int maxDurability) {
       if (tier >= 1 && tier <= 3) {
          this.launched[tier]++;
          if (durability > 0) {
-            this.satellites.add(new SatelliteNetworkData.Satellite(this.nextId++, tier, durability, maxDurability));
+            this.addSatellite(new SatelliteNetworkData.Satellite(this.nextId++, tier, durability, maxDurability));
          }
 
          this.setDirty();
@@ -60,15 +72,7 @@ public final class SatelliteNetworkData extends SavedData {
    }
 
    public int count(int tier) {
-      int n = 0;
-
-      for (SatelliteNetworkData.Satellite s : this.satellites) {
-         if (s.tier == tier) {
-            n++;
-         }
-      }
-
-      return n;
+      return tier >= 1 && tier <= 3 ? this.activeCounts[tier] : 0;
    }
 
    public int total() {
@@ -80,37 +84,21 @@ public final class SatelliteNetworkData extends SavedData {
    }
 
    public long durability(int tier) {
-      long sum = 0L;
-
-      for (SatelliteNetworkData.Satellite s : this.satellites) {
-         if (s.tier == tier) {
-            sum += (long)s.durability;
-         }
-      }
-
-      return sum;
+      return tier >= 1 && tier <= 3 ? this.durabilitySums[tier] : 0L;
    }
 
    public long maxDurability(int tier) {
-      long sum = 0L;
-
-      for (SatelliteNetworkData.Satellite s : this.satellites) {
-         if (s.tier == tier) {
-            sum += (long)s.maxDurability;
-         }
-      }
-
-      return sum;
+      return tier >= 1 && tier <= 3 ? this.maxDurabilitySums[tier] : 0L;
    }
 
    public int maxReach() {
-      int best = 0;
-
-      for (SatelliteNetworkData.Satellite s : this.satellites) {
-         best = Math.max(best, reach(s.tier));
+      for (int tier = 3; tier >= 1; tier--) {
+         if (this.activeCounts[tier] > 0) {
+            return REACH[tier];
+         }
       }
 
-      return best;
+      return 0;
    }
 
    @Nullable
@@ -127,10 +115,18 @@ public final class SatelliteNetworkData extends SavedData {
    }
 
    public boolean wear(SatelliteNetworkData.Satellite satellite, int amount) {
-      satellite.durability = Math.max(0, satellite.durability - amount);
+      int before = satellite.durability;
+      satellite.durability = Math.max(0, before - amount);
+      int delta = before - satellite.durability;
       boolean gone = satellite.durability <= 0;
-      if (gone) {
-         this.satellites.remove(satellite);
+      if (satellite.tier >= 1 && satellite.tier <= 3) {
+         this.durabilitySums[satellite.tier] = Math.max(0L, this.durabilitySums[satellite.tier] - (long)delta);
+      }
+      if (gone && this.satellites.remove(satellite)) {
+         if (satellite.tier >= 1 && satellite.tier <= 3) {
+            this.activeCounts[satellite.tier] = Math.max(0, this.activeCounts[satellite.tier] - 1);
+            this.maxDurabilitySums[satellite.tier] = Math.max(0L, this.maxDurabilitySums[satellite.tier] - (long)satellite.maxDurability);
+         }
          this.destroyed++;
       }
 
@@ -152,14 +148,14 @@ public final class SatelliteNetworkData extends SavedData {
             CompoundTag entry = list.getCompound(i);
             int tier = entry.getInt("Tier");
             if (tier >= 1 && tier <= 3) {
-               data.satellites.add(new SatelliteNetworkData.Satellite(entry.getInt("Id"), tier, entry.getInt("Durability"), entry.getInt("Max")));
+               data.addSatellite(new SatelliteNetworkData.Satellite(entry.getInt("Id"), tier, entry.getInt("Durability"), entry.getInt("Max")));
             }
          }
       } else {
          for (int tier = 1; tier <= 3; tier++) {
             for (int ix = 0; ix < data.launched[tier]; ix++) {
                int full = defaultDurability(tier);
-               data.satellites.add(new SatelliteNetworkData.Satellite(data.nextId++, tier, full, full));
+               data.addSatellite(new SatelliteNetworkData.Satellite(data.nextId++, tier, full, full));
             }
          }
       }

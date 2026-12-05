@@ -3,13 +3,17 @@ import com.industrialcrops.block.entity.SatelliteReceiverBlockEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.GeoModel;
 public final class SatelliteReceiverModel extends GeoModel<SatelliteReceiverBlockEntity> {
+   private static final ResourceLocation MODEL = new ResourceLocation("industrialcrops", "geo/block/satellite_receiver.geo.json");
+   private static final ResourceLocation TEXTURE = new ResourceLocation("industrialcrops", "textures/block/satellite_receiver.png");
+   private static final ResourceLocation ANIMATION = new ResourceLocation("industrialcrops", "animations/block/satellite_receiver.animation.json");
+
    public ResourceLocation getModelResource(SatelliteReceiverBlockEntity machine) {
-      return new ResourceLocation("industrialcrops", "geo/block/satellite_receiver.geo.json");
+      return MODEL;
    }
    public ResourceLocation getTextureResource(SatelliteReceiverBlockEntity machine) {
-      return new ResourceLocation("industrialcrops", "textures/block/satellite_receiver.png");
+      return TEXTURE;
    }
    public ResourceLocation getAnimationResource(SatelliteReceiverBlockEntity machine) {
-      return new ResourceLocation("industrialcrops", "animations/block/satellite_receiver.animation.json");
+      return ANIMATION;
    }
 }

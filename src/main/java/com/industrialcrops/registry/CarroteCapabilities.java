@@ -25,11 +25,12 @@ public final class CarroteCapabilities {
             if (entity == null) {
                 return null;
             }
-            return UniversalReplicaData.getMirroredState(level, entity)
-                    .filter(mirrored -> !mirrored.is(CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get()))
-                    .map(mirrored -> UniversalReplicaData.call(level, pos, entity, mirrored,
-                            () -> capability.getCapability(level, pos, mirrored, entity, context)))
-                    .orElse(null);
+            var mirrored = UniversalReplicaData.getMirroredStateOrNull(level, entity);
+            if (mirrored == null || mirrored.is(CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get())) {
+                return null;
+            }
+            return UniversalReplicaData.call(level, pos, entity, mirrored,
+                    () -> capability.getCapability(level, pos, mirrored, entity, context));
         }, CarroteBlocks.UNIVERSAL_REPLICATION_DEVICE.get());
     }
 }

@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 import com.industrialcrops.block.ApControllerBlock;
 import com.industrialcrops.machine.ApStructure;
 import com.industrialcrops.machine.PoweredMachineSupport;
@@ -80,7 +81,7 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
          ApLivestockBlockEntity.this.setChanged();
       }
    };
-   private final ApLivestockBlockEntity.Energy energy = new ApLivestockBlockEntity.Energy();
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, INPUT_RATE, this::setChanged);
    private int growthCycleRemainder;
    private int flags = 11;
    private int capIndex = 1;
@@ -178,24 +179,36 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
          return;
       }
 
+      List<Animal> spawned = new ArrayList<>();
       // Ready breeding/culling takes priority over optional periodic energy use.
-      worked |= this.breedAndCull(level, animals);
+      worked |= this.breedAndCull(level, animals, spawned);
       if ((this.flags & FLAG_SHEAR) != 0) worked |= this.shear(level, animals);
-      if ((this.flags & FLAG_GROW) != 0 && this.grow(level, animals, growthCycles)) {
-         worked = true;
-         // A baby that matures during this inspection can join its breeding pass.
-         worked |= this.breedAndCull(level, level.getEntitiesOfClass(Animal.class, bounds,
-            animal -> livestock(animal) && this.inside(animal)));
+      int growResult = (this.flags & FLAG_GROW) != 0 ? this.grow(level, animals, growthCycles) : 0;
+      if (!spawned.isEmpty()) {
+         animals.addAll(spawned);
+         spawned.clear();
       }
-      this.animalCount = level.getEntitiesOfClass(Animal.class, bounds,
-         animal -> livestock(animal) && this.inside(animal)).size();
+      if (growResult != 0) {
+         worked = true;
+         if ((growResult & 2) != 0) {
+            // A baby that matures during this inspection can join its breeding pass.
+            worked |= this.breedAndCull(level, animals, spawned);
+            if (!spawned.isEmpty()) animals.addAll(spawned);
+         }
+      }
+      int liveCount = 0;
+      for (int i = 0, n = animals.size(); i < n; i++) {
+         Animal animal = animals.get(i);
+         if (livestock(animal) && this.inside(animal)) liveCount++;
+      }
+      this.animalCount = liveCount;
       this.status = worked ? STATUS_RUNNING
          : this.energy.getEnergyStored() < this.upgrades.cost(ENERGY_PER_GROWTH) ? STATUS_ENERGY
          : this.outputFull() ? STATUS_FULL : STATUS_IDLE;
       if (worked) this.setChanged();
    }
 
-   private boolean breedAndCull(ServerLevel level, List<Animal> animals) {
+   private boolean breedAndCull(ServerLevel level, List<Animal> animals, List<Animal> spawned) {
       HashMap<net.minecraft.world.entity.EntityType<?>, List<Animal>> groups = new HashMap<>();
       for (Animal animal : animals) {
          if (livestock(animal) && this.inside(animal)) groups.computeIfAbsent(animal.getType(), key -> new ArrayList<>()).add(animal);
@@ -207,9 +220,8 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
          group.removeIf(animal -> !animal.isAlive());
          if ((this.flags & FLAG_BREED) != 0) {
             int vacancies = cap - group.size();
-            for (int attempt = 0; attempt < vacancies; attempt++) {
-               if (!this.breed(level, group)) break;
-               worked = true;
+            if (vacancies > 0) {
+               worked |= this.breedGroup(level, group, vacancies, spawned);
             }
          }
       }
@@ -237,14 +249,17 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
          this.output(var2.getCraftingRemainingItem());
       }
    }
-   private boolean breed(ServerLevel level, List<Animal> animals) {
-      if (this.energy.getEnergyStored() < this.upgrades.cost(ENERGY_PER_BIRTH)) return false;
-      for (int i = 0; i < animals.size(); i++) {
+   private boolean breedGroup(ServerLevel level, List<Animal> animals, int vacancies, List<Animal> spawned) {
+      int birthCost = this.upgrades.cost(ENERGY_PER_BIRTH);
+      if (vacancies <= 0 || this.energy.getEnergyStored() < birthCost) return false;
+      boolean worked = false;
+      int size = animals.size();
+      for (int i = 0; i < size && vacancies > 0 && this.energy.getEnergyStored() >= birthCost; i++) {
          Animal first = animals.get(i);
          if (!livestock(first) || !this.inside(first) || first.isBaby()) continue;
          int firstSlot = first.isInLove() ? -1 : this.feedSlotFor(first, -1);
          if (!first.isInLove() && firstSlot < 0) continue;
-         for (int j = i + 1; j < animals.size(); j++) {
+         for (int j = i + 1; j < size && vacancies > 0 && this.energy.getEnergyStored() >= birthCost; j++) {
             Animal second = animals.get(j);
             if (!livestock(second) || !this.inside(second) || second.isBaby()) continue;
             int secondSlot = second.isInLove() ? -1 : this.feedSlotFor(second, firstSlot);
@@ -268,9 +283,15 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
                   if (firstSlot >= 0) this.consumeFeed(firstSlot);
                   if (secondSlot >= 0) this.consumeFeed(secondSlot);
                   first.finalizeSpawnChildFromBreeding(level, second, child);
-                  this.energy.consume(this.upgrades.cost(ENERGY_PER_BIRTH));
+                  this.energy.consume(birthCost);
                   this.births++;
-                  return true;
+                  if (child instanceof Animal baby) spawned.add(baby);
+                  worked = true;
+                  vacancies--;
+                  firstSlot = first.isInLove() ? -1 : this.feedSlotFor(first, -1);
+                  if (!first.isInLove() && firstSlot < 0) break;
+                  j--;
+                  continue;
                }
             }
             restoreBreedingState(first, firstAge, firstLove);
@@ -278,7 +299,7 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
             // Try other pairs rather than allowing one denied pair to block the whole herd.
          }
       }
-      return false;
+      return worked;
    }
 
    private void prepareForBreeding(Animal animal, int slot) {
@@ -335,26 +356,27 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
          return var6;
       }
    }
-   private boolean grow(ServerLevel var1, List<Animal> var2, int growthCycles) {
-      boolean var3 = false;
+   private int grow(ServerLevel var1, List<Animal> var2, int growthCycles) {
+      int result = 0;
+      int cost = this.upgrades.cost(ENERGY_PER_GROWTH);
       for (Animal var5 : var2) {
          if (livestock(var5) && this.inside(var5) && var5.isBaby()) {
-            if (this.energy.getEnergyStored() < this.upgrades.cost(ENERGY_PER_GROWTH)) {
+            if (this.energy.getEnergyStored() < cost) {
                break;
             }
-            int cost = this.upgrades.cost(ENERGY_PER_GROWTH);
             int steps = (int)Math.min(growthCycles,
                Math.min((-(long)var5.getAge() + GROWTH_STEP - 1) / GROWTH_STEP, this.energy.getEnergyStored() / cost));
             if (steps <= 0) continue;
             var5.ageUp(30 * steps, false);
             this.energy.consume(cost * steps);
-            var3 = true;
+            result |= 1;
+            if (!var5.isBaby()) result |= 2;
             if (var1.random.nextInt(6) == 0) {
                var1.sendParticles(ParticleTypes.HAPPY_VILLAGER, var5.getX(), var5.getY() + (double)var5.getBbHeight(), var5.getZ(), 2, 0.2, 0.2, 0.2, 0.0);
             }
          }
       }
-      return var3;
+      return result;
    }
    private boolean collectDrops(ServerLevel var1, AABB var2) {
       boolean var3 = false;
@@ -442,30 +464,12 @@ public final class ApLivestockBlockEntity extends ApControllerBlockEntity {
       if (var1.contains("Inventory")) {
          this.inventory.deserializeNBT(var1.getCompound("Inventory"));
       }
-      this.energy.set(var1.getInt("Energy"));
+      this.energy.setStored(var1.getInt("Energy"));
       this.flags = var1.contains("Flags") ? var1.getInt("Flags") : 11;
       this.capIndex = Math.floorMod(var1.getInt("Cap"), CAPS.length);
       this.births = var1.getInt("Births");
       this.shorn = var1.getInt("Shorn");
       this.culled = var1.getInt("Culled");
-   }
-   private final class Energy extends EnergyStorage {
-      Energy() {
-         super(ENERGY_CAPACITY, INPUT_RATE, 0);
-      }
-      void set(int var1) {
-         this.energy = Math.max(0, Math.min(this.capacity, var1));
-      }
-      void consume(int var1) {
-         this.energy = Math.max(0, this.energy - var1);
-      }
-      public int receiveEnergy(int var1, boolean var2) {
-         int var3 = super.receiveEnergy(var1, var2);
-         if (!var2 && var3 > 0) {
-            ApLivestockBlockEntity.this.setChanged();
-         }
-         return var3;
-      }
    }
    private net.minecraftforge.common.util.LazyOptional<net.minecraftforge.items.IItemHandler> forgeCap0 = net.minecraftforge.common.util.LazyOptional.of(() -> automation());
    private net.minecraftforge.common.util.LazyOptional<net.minecraftforge.energy.IEnergyStorage> forgeCap1 = net.minecraftforge.common.util.LazyOptional.of(() -> getEnergyStorage(null));

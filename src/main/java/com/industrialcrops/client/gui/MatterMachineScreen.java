@@ -9,32 +9,28 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MatterMachineScreen extends IndustrialContainerScreen<MatterMachineMenu> {
-    private static final ResourceLocation SIDE_CONFIG_ICON = IndustrialGuiStyle.containerTexture("side_configuration");
-    private static final int CONFIG_PANEL_WIDTH = 60;
-    private static final int CONFIG_PANEL_HEIGHT = 81;
+    private static final Component UPGRADE_SLOTS_TIP = Component.translatable("gui.industrialcrops.upgrade_slots");
     private static final int SEARCH_X = 95;
     private static final int SEARCH_Y = 7;
     private static final int SEARCH_WIDTH = 67;
     private static final int SCROLL_X = 175;
     private static final int SCROLL_Y = 22;
     private static final int SCROLLER_HEIGHT = 15;
-    private final Button[] sideButtons = new Button[MatterMachineMenu.RELATIVE_SIDE_COUNT];
-    private Button configTab;
+    private final EnergySideConfigPanel sideConfig = new EnergySideConfigPanel();
     private Button upgradeTab;
-    private Button allOnButton;
-    private Button allOffButton;
     private Button operateButton;
     private EditBox searchBox;
-    private boolean configPanelOpen;
     private boolean upgradePanelOpen;
     private boolean draggingScrollbar;
+    private int lastSentOffset = -1;
+    private String lastSentQuery = "";
     private int clientSelected = -1;
+    private final ItemStack upgradeTabIcon = new ItemStack(ModItems.SPEED_COMPONENT_1.get());
 
     public MatterMachineScreen(MatterMachineMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -66,46 +62,33 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
             searchBox.setMaxLength(64);
             searchBox.setTextColor(IndustrialGuiStyle.TEXT);
             searchBox.setTextColorUneditable(IndustrialGuiStyle.MUTED_TEXT);
-            searchBox.setResponder(value -> PacketDistributor.sendToServer(new StorageSearchPayload(value)));
+            searchBox.setResponder(value -> {
+                String normalized = value == null ? "" : value.strip().toLowerCase(java.util.Locale.ROOT);
+                if (normalized.length() > 64) normalized = normalized.substring(0, 64);
+                if (normalized.equals(lastSentQuery)) return;
+                lastSentQuery = normalized;
+                lastSentOffset = 0;
+                PacketDistributor.sendToServer(new StorageSearchPayload(normalized));
+            });
         }
 
-        configTab = addRenderableWidget(Button.builder(Component.empty(), ignored -> {
-                    configPanelOpen = !configPanelOpen;
-                    upgradePanelOpen = false;
-                    refreshButtons();
-                }).bounds(leftPos - 20, topPos + 19, 20, 20).build());
+        sideConfig.init(leftPos, topPos, this::addRenderableWidget, () -> {
+            upgradePanelOpen = false;
+            refreshButtons();
+        }, this::toggleSide, this::setAllSides);
         upgradeTab = addRenderableWidget(Button.builder(Component.empty(), ignored -> {
                     upgradePanelOpen = !upgradePanelOpen;
-                    configPanelOpen = false;
+                    sideConfig.close();
                     refreshButtons();
                 }).bounds(leftPos - 20, topPos + 41, 20, 20).build());
-        int panelX = leftPos - 80;
-        int panelY = topPos + 19;
-        for (int relativeSide = 0; relativeSide < MatterMachineMenu.RELATIVE_SIDE_COUNT; relativeSide++) {
-            int position = switch (relativeSide) {
-                case 0 -> 1;
-                case 1 -> 7;
-                case 2 -> 4;
-                case 3 -> 6;
-                case 4 -> 3;
-                case 5 -> 5;
-                default -> 0;
-            };
-            final int side = relativeSide;
-            sideButtons[side] = addRenderableWidget(Button.builder(Component.empty(), ignored -> toggleSide(side))
-                    .bounds(panelX + 3 + position % 3 * 18, panelY + 3 + position / 3 * 18, 18, 18).build());
-            sideButtons[side].setAlpha(0.0F);
-        }
-        allOnButton = addRenderableWidget(Button.builder(Component.empty(),
-                ignored -> setAllSides(true)).bounds(panelX + 3, panelY + 58, 27, 18).build());
-        allOffButton = addRenderableWidget(Button.builder(Component.empty(),
-                ignored -> setAllSides(false)).bounds(panelX + 30, panelY + 58, 27, 18).build());
-        allOnButton.setAlpha(0.0F);
-        allOffButton.setAlpha(0.0F);
         refreshButtons();
     }
 
-    @Override protected void containerTick() { super.containerTick(); refreshButtons(); }
+    @Override protected void containerTick() {
+        super.containerTick();
+        if (!draggingScrollbar) lastSentOffset = -1;
+        refreshButtons();
+    }
 
     private void refreshButtons() {
         if (operateButton != null) {
@@ -123,12 +106,7 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
                         && validBatch && menu.hasConnectedTerminal() && !menu.isOperating());
             }
         }
-        for (int side = 0; side < sideButtons.length; side++) {
-            Button button = sideButtons[side];
-            if (button != null) button.visible = configPanelOpen;
-        }
-        if (allOnButton != null) allOnButton.visible = configPanelOpen;
-        if (allOffButton != null) allOffButton.visible = configPanelOpen;
+        sideConfig.refreshVisibility();
         menu.setUpgradeSlotsVisible(upgradePanelOpen);
     }
 
@@ -157,8 +135,8 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
         drawVerticalEnergyBar(graphics);
         int width = menu.maxProgress() <= 0 ? 0 : Math.min(28, 28 * menu.progress() / menu.maxProgress());
         IndustrialGuiStyle.drawMekanismSmallRight(graphics, leftPos + 76, topPos + 84, width);
-        if (configPanelOpen) IndustrialGuiStyle.drawCommonPanel(graphics, leftPos - 80, topPos + 19,
-                CONFIG_PANEL_WIDTH, CONFIG_PANEL_HEIGHT);
+        if (sideConfig.isOpen()) IndustrialGuiStyle.drawCommonPanel(graphics, leftPos - 80, topPos + 19,
+                EnergySideConfigPanel.PANEL_WIDTH, EnergySideConfigPanel.PANEL_HEIGHT);
         if (upgradePanelOpen) {
             IndustrialGuiStyle.drawCommonPanel(graphics, leftPos - 62, topPos + 41, 42, 42);
             for (int index = 0; index < MatterMachineBlockEntity.UPGRADE_SLOT_COUNT; index++) {
@@ -207,17 +185,10 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
                 drawSelection(graphics, leftPos + 8 + index % 9 * 18, topPos + 20 + index / 9 * 18);
             }
         }
-        if (configTab != null) {
-            graphics.blit(SIDE_CONFIG_ICON, configTab.getX() + 2, configTab.getY() + 2,
-                    0, 0, 16, 16, 16, 16);
-            if (configPanelOpen) {
-                graphics.fill(configTab.getX(), configTab.getY(), configTab.getX() + 20, configTab.getY() + 1, 0xFF62E6A7);
-                graphics.fill(configTab.getX(), configTab.getY(), configTab.getX() + 1, configTab.getY() + 20, 0xFF62E6A7);
-            }
-        }
-        drawConfigButtons(graphics);
+        sideConfig.renderTabAndButtons(graphics, side ->
+                menu.isRelativeEnergySideEnabled(side) ? 0xFF287F76 : 0xFF363A3E);
         if (upgradeTab != null) {
-            graphics.renderItem(new ItemStack(ModItems.SPEED_COMPONENT_1.get()), upgradeTab.getX() + 2, upgradeTab.getY() + 2);
+            graphics.renderItem(upgradeTabIcon, upgradeTab.getX() + 2, upgradeTab.getY() + 2);
             if (upgradePanelOpen) {
                 graphics.fill(upgradeTab.getX(), upgradeTab.getY(), upgradeTab.getX() + 20, upgradeTab.getY() + 1, IndustrialGuiStyle.ACTIVE);
                 graphics.fill(upgradeTab.getX(), upgradeTab.getY(), upgradeTab.getX() + 1, upgradeTab.getY() + 20, IndustrialGuiStyle.ACTIVE);
@@ -242,46 +213,6 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
             graphics.drawString(font, text, -textWidth, -8, 0xFFFFFFFF, true);
             graphics.pose().popPose();
         }
-    }
-
-    private void drawConfigButtons(GuiGraphics graphics) {
-        if (!configPanelOpen) return;
-        for (int side = 0; side < sideButtons.length; side++) {
-            Button button = sideButtons[side];
-            if (button != null) drawMekanismButton(graphics, button,
-                    menu.isRelativeEnergySideEnabled(side) ? 0xFF287F76 : 0xFF363A3E);
-        }
-        if (allOnButton != null) drawMekanismButton(graphics, allOnButton, 0xFF238E4C);
-        if (allOffButton != null) drawMekanismButton(graphics, allOffButton, 0xFFA52330);
-    }
-
-    private static void drawMekanismButton(GuiGraphics graphics, Button button, int color) {
-        int x = button.getX();
-        int y = button.getY();
-        int right = x + button.getWidth();
-        int bottom = y + button.getHeight();
-        graphics.fill(x, y, right, bottom, 0xFF454747);
-        graphics.fill(x + 1, y + 1, right - 1, bottom - 1, 0xFFB4B8B8);
-        graphics.fill(x + 2, y + 2, right - 2, bottom - 2, color);
-        graphics.fill(x + 2, y + 2, right - 2, y + 3, adjustColor(color, 28));
-        graphics.fill(x + 2, y + 3, x + 3, bottom - 2, adjustColor(color, 18));
-        graphics.fill(x + 2, bottom - 3, right - 2, bottom - 2, adjustColor(color, -32));
-        graphics.fill(right - 3, y + 3, right - 2, bottom - 2, adjustColor(color, -32));
-        if (button.isHovered()) {
-            graphics.fill(x, y, right, y + 1, 0xFFF3F1EB);
-            graphics.fill(x, y, x + 1, bottom, 0xFFF3F1EB);
-        }
-    }
-
-    private static int adjustColor(int color, int amount) {
-        int r = Math.max(0, Math.min(255, (color >> 16 & 255) + amount));
-        int g = Math.max(0, Math.min(255, (color >> 8 & 255) + amount));
-        int b = Math.max(0, Math.min(255, (color & 255) + amount));
-        return 0xFF000000 | r << 16 | g << 8 | b;
-    }
-
-    private String worldSideKey(int relativeSide) {
-        return "gui.industrialcrops.world_side." + menu.worldDirectionForRelative(relativeSide).getName();
     }
 
     @Override
@@ -315,7 +246,7 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
     @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        boolean handled = draggingScrollbar; draggingScrollbar = false;
+        boolean handled = draggingScrollbar; draggingScrollbar = false; lastSentOffset = -1;
         return handled || super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -344,6 +275,8 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
     private void setOffset(int offset) {
         if (minecraft == null || minecraft.gameMode == null) return;
         int target = Math.max(0, Math.min(menu.totalPages() - 1, offset));
+        if (target == lastSentOffset || (lastSentOffset < 0 && target == menu.page())) return;
+        lastSentOffset = target;
         clientSelected = -1;
         minecraft.gameMode.handleInventoryButtonClick(menu.containerId, MatterMachineMenu.BUTTON_SET_PAGE_BASE + target);
     }
@@ -370,29 +303,18 @@ public final class MatterMachineScreen extends IndustrialContainerScreen<MatterM
                     MatterMachineBlockEntity.ENERGY_CAPACITY), mouseX, mouseY);
             return;
         }
-        if (configTab != null && configTab.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.side_config"), mouseX, mouseY);
+        if (sideConfig.renderTabTooltip(graphics, font, mouseX, mouseY)) {
             return;
         }
         if (upgradeTab != null && upgradeTab.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.upgrade_slots"), mouseX, mouseY);
+            graphics.renderTooltip(font, UPGRADE_SLOTS_TIP, mouseX, mouseY);
             return;
         }
-        if (!configPanelOpen) return;
-        for (int side = 0; side < sideButtons.length; side++) {
-            Button button = sideButtons[side];
-            if (button != null && button.isMouseOver(mouseX, mouseY)) {
-                graphics.renderTooltip(font, Component.translatable(menu.isRelativeEnergySideEnabled(side)
-                                ? "gui.industrialcrops.energy_side.input" : "gui.industrialcrops.energy_side.disabled",
-                        Component.translatable(worldSideKey(side))), mouseX, mouseY);
-                return;
-            }
-        }
-        if (allOnButton != null && allOnButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.side_config.all_on"), mouseX, mouseY);
-        } else if (allOffButton != null && allOffButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.translatable("gui.industrialcrops.side_config.all_off"), mouseX, mouseY);
-        }
+        sideConfig.renderPanelTooltips(graphics, font, mouseX, mouseY, side ->
+                menu.isRelativeEnergySideEnabled(side)
+                        ? "gui.industrialcrops.energy_side.input"
+                        : "gui.industrialcrops.energy_side.disabled",
+                menu::worldDirectionForRelative);
     }
 
     private void operate() {

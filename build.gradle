@@ -88,18 +88,19 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(ProcessResources).configureEach {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     filteringCharset = 'UTF-8'
-    inputs.property 'version', modVersion
+    def replaceProperties = [
+        version: modVersion,
+        mod_id: modId,
+        mod_name: modName,
+        mod_author: modAuthor,
+        mod_description: modDescription,
+        minecraft_version: minecraftVersion,
+        neoforge_version: neoForgeVersion
+    ]
+    inputs.properties replaceProperties
 
     filesMatching('META-INF/neoforge.mods.toml') {
-        expand([
-            version: modVersion,
-            mod_id: modId,
-            mod_name: modName,
-            mod_author: modAuthor,
-            mod_description: modDescription,
-            minecraft_version: minecraftVersion,
-            neoforge_version: neoForgeVersion
-        ])
+        expand replaceProperties
     }
 }
 

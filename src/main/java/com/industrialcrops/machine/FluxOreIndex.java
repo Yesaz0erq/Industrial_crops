@@ -60,7 +60,7 @@ public final class FluxOreIndex {
 
    private static final Map<ServerLevel, List<OreType>> CACHE = new WeakHashMap<>();
    private static final Map<Item, Item> SMELT_CACHE = new IdentityHashMap<>();
-   private static RecipeManager smeltCacheOwner;
+   private static java.lang.ref.WeakReference<RecipeManager> smeltCacheOwner = new java.lang.ref.WeakReference<>(null);
 
    private FluxOreIndex() { }
 
@@ -173,9 +173,9 @@ public final class FluxOreIndex {
    public static synchronized Item smeltToIngot(Level level, ItemStack input) {
       if (input.isEmpty()) return null;
       RecipeManager manager = level.getRecipeManager();
-      if (manager != smeltCacheOwner) {
+      if (manager != smeltCacheOwner.get()) {
          SMELT_CACHE.clear();
-         smeltCacheOwner = manager;
+         smeltCacheOwner = new java.lang.ref.WeakReference<>(manager);
       }
       Item key = input.getItem();
       if (SMELT_CACHE.containsKey(key)) {
@@ -211,6 +211,15 @@ public final class FluxOreIndex {
       ListTag list = new ListTag();
       for (ResourceLocation id : ids) list.add(StringTag.valueOf(id.toString()));
       return list;
+   }
+
+   public static boolean hasAnyId(CompoundTag tag) {
+      if (tag == null || !tag.contains(TAG_ORES, Tag.TAG_LIST)) return false;
+      ListTag list = tag.getList(TAG_ORES, Tag.TAG_STRING);
+      for (int index = 0; index < list.size(); index++) {
+         if (ResourceLocation.tryParse(list.getString(index)) != null) return true;
+      }
+      return false;
    }
 
    public static Set<ResourceLocation> readIds(CompoundTag tag) {

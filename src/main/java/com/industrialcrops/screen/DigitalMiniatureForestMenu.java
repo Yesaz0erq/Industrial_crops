@@ -16,7 +16,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
-public final class DigitalMiniatureForestMenu extends AbstractContainerMenu {
+public final class DigitalMiniatureForestMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int UPGRADE_X=-58,UPGRADE_Y=24,UPGRADE_SPACING=18;
     private final BlockPos pos; private final ContainerData data; private boolean upgradeSlotsVisible;
     public DigitalMiniatureForestMenu(int id,Inventory inv,RegistryFriendlyByteBuf buffer){this(id,inv,read(inv,buffer));}
@@ -36,6 +37,6 @@ public final class DigitalMiniatureForestMenu extends AbstractContainerMenu {
     @Override public ItemStack quickMoveStack(Player player,int index){if(index<0||index>=slots.size())return ItemStack.EMPTY;Slot s=slots.get(index);if(!s.hasItem())return ItemStack.EMPTY;ItemStack st=s.getItem(),copy=st.copy();
         if(index<4){if(!moveItemStackTo(st,4,slots.size(),true))return ItemStack.EMPTY;}else if(SpeedUpgradeHelper.isSpeedUpgrade(st)){if(!moveItemStackTo(st,0,4,false))return ItemStack.EMPTY;}else return ItemStack.EMPTY;
         if(st.isEmpty())s.set(ItemStack.EMPTY);else s.setChanged();return st.getCount()==copy.getCount()?ItemStack.EMPTY:copy;}
-    @Override public boolean stillValid(Player p){return stillValid(ContainerLevelAccess.create(p.level(),pos),p,ModBlocks.DIGITAL_MINIATURE_FOREST.get());}
+    @Override public boolean stillValid(Player p){return stillValid(this.levelAccess.get(p.level(),pos),p,ModBlocks.DIGITAL_MINIATURE_FOREST.get());}
     private static DigitalMiniatureForestBlockEntity read(Inventory inv,RegistryFriendlyByteBuf b){BlockEntity be=inv.player.level().getBlockEntity(b.readBlockPos());if(be instanceof DigitalMiniatureForestBlockEntity f)return f;throw new IllegalStateException("Missing digital miniature forest");}
 }

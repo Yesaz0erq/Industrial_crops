@@ -21,6 +21,7 @@ final class ApGuiStyle {
    static final int OK = -8396660;
    static final int BAD = -38037;
    static final int ENERGY = -1529542;
+   private static final ApStructure.Category[] CATEGORIES = ApStructure.Category.values();
 
    private ApGuiStyle() {
    }
@@ -79,11 +80,10 @@ final class ApGuiStyle {
    }
 
    static void structureMap(GuiGraphics graphics, int x, int y, ApStructure.Status status) {
-      ApStructure.Category[] categories = ApStructure.Category.values();
-      for (int index = 0; index < categories.length; index++) {
+      for (int index = 0; index < CATEGORIES.length; index++) {
          int px = x + index % 3 * 12;
          int py = y + index / 3 * 12;
-         int color = status.complete(categories[index]) ? OK : BAD;
+         int color = status.complete(CATEGORIES[index]) ? OK : BAD;
          graphics.fill(px, py, px + 10, py + 10, SHADOW);
          graphics.fill(px + 1, py + 1, px + 9, py + 9, color);
          graphics.fill(px + 1, py + 1, px + 9, py + 2, 1358954495);

@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.block.ApControllerBlock;
 import com.industrialcrops.entity.FluxSlime;
@@ -73,7 +74,7 @@ public final class ApSlimeFarmBlockEntity extends ApControllerBlockEntity {
          ApSlimeFarmBlockEntity.this.setChanged();
       }
    };
-   private final Energy energy = new Energy();
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, INPUT_RATE, this::setChanged);
    private int status = STATUS_STRUCTURE;
    private int slimeCount;
    private int knownCount;
@@ -283,7 +284,7 @@ public final class ApSlimeFarmBlockEntity extends ApControllerBlockEntity {
    public void load(CompoundTag tag) {
       super.load(tag);
       if (tag.contains("Inventory")) inventory.deserializeNBT(tag.getCompound("Inventory"));
-      energy.set(tag.getInt("Energy"));
+      energy.setStored(tag.getInt("Energy"));
       converted = tag.getLong("Converted");
       lastProduct = tag.getInt("LastProduct");
    }
@@ -304,24 +305,4 @@ public final class ApSlimeFarmBlockEntity extends ApControllerBlockEntity {
       forgeCap1 = net.minecraftforge.common.util.LazyOptional.of(() -> getEnergyStorage(null));
    }
 
-   private final class Energy extends EnergyStorage {
-      Energy() {
-         super(ENERGY_CAPACITY, INPUT_RATE, 0);
-      }
-
-      void set(int value) {
-         this.energy = Math.max(0, Math.min(capacity, value));
-      }
-
-      void consume(int value) {
-         this.energy = Math.max(0, this.energy - value);
-      }
-
-      @Override
-      public int receiveEnergy(int amount, boolean simulate) {
-         int received = super.receiveEnergy(amount, simulate);
-         if (!simulate && received > 0) setChanged();
-         return received;
-      }
-   }
 }

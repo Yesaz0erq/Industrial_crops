@@ -30,7 +30,7 @@ public final class ItemNetworkTerminalBlock extends BaseEntityBlock {
     public ItemNetworkTerminalBlock(Properties p){super(p);registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH));}
     @Override protected MapCodec<? extends BaseEntityBlock> codec(){return CODEC;}
     @Override public BlockEntity newBlockEntity(BlockPos p,BlockState s){return new ItemNetworkTerminalBlockEntity(p,s);}
-    @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){return t==ModBlockEntities.ITEM_NETWORK_TERMINAL.get()?(level,pos,state,be)->ItemNetworkTerminalBlockEntity.tick(level,pos,state,(ItemNetworkTerminalBlockEntity)be):null;}
+    @Override public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){return null;}
     @Override protected RenderShape getRenderShape(BlockState s){return RenderShape.MODEL;}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     @Override protected InteractionResult useWithoutItem(BlockState s,Level l,BlockPos p,Player player,BlockHitResult h){if(!l.isClientSide()&&l.getBlockEntity(p) instanceof ItemNetworkTerminalBlockEntity be)player.openMenu(be,b->b.writeBlockPos(p));return InteractionResult.sidedSuccess(l.isClientSide());}

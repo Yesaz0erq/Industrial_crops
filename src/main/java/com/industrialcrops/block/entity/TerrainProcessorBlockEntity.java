@@ -32,6 +32,7 @@ import net.neoforged.neoforge.items.*;
 /** Bounded, resumable work in one loaded chunk. Sample 0, supply 1, harvested blocks 2..10. */
 public final class TerrainProcessorBlockEntity extends BlockEntity implements MenuProvider {
     private static final UUID MACHINE_OWNER = UUID.fromString("a6e9fda7-70f0-4fc7-a906-934972aa30a1");
+    private static final Direction[] DIRECTIONS = Direction.values();
     private final ItemStackHandler items = new ItemStackHandler(11) {
         @Override public int getSlotLimit(int slot) { return slot == 0 ? 1 : 64; }
         @Override public boolean isItemValid(int slot, ItemStack stack) { return isBuildingMaterial(stack); }
@@ -41,6 +42,16 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
         @Override public int getSlotLimit(int slot) { return 1; }
         @Override public boolean isItemValid(int slot, ItemStack stack) { return isUpgrade(stack); }
         @Override protected void onContentsChanged(int slot) { update(); }
+    };
+    private final ItemStackHandler stagedDrops = new ItemStackHandler(9);
+    private ItemStack cachedPickaxe = new ItemStack(Items.NETHERITE_PICKAXE);
+    private final IItemHandler cachedItemCapability = new IItemHandler() {
+        public int getSlots(){return 10;}
+        public ItemStack getStackInSlot(int slot){return items.getStackInSlot(slot+1);}
+        public ItemStack insertItem(int slot,ItemStack stack,boolean simulate){return slot==0?items.insertItem(1,stack,simulate):stack;}
+        public ItemStack extractItem(int slot,int amount,boolean simulate){return slot==0?ItemStack.EMPTY:items.extractItem(slot+1,amount,simulate);}
+        public int getSlotLimit(int slot){return 64;}
+        public boolean isItemValid(int slot,ItemStack stack){return slot==0&&isBuildingMaterial(stack);}
     };
     public static boolean isUpgrade(ItemStack stack) { return SpeedUpgradeHelper.isSpeedUpgrade(stack) || stack.is(ModItems.MINING_UPGRADE_COMPONENT.get()); }
     public ItemStackHandler upgrades() { return upgrades; }
@@ -107,15 +118,10 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
                 || ItemStack.isSameItemSameComponents(items.getStackInSlot(0),stack));
     }
     private boolean refillController(BlockEntity source) {
-        var storage = new CraftingInventorySource(source);
-        var snapshot = storage.snapshot();
-        for (int slot=0;slot<snapshot.size();slot++) {
-            var available = snapshot.get(slot);
-            if (!matchesSample(available)) continue;
-            int amount = Math.min(64, available.getCount());
-            var withdrawal = new ArrayList<ItemStack>(Collections.nCopies(snapshot.size(), ItemStack.EMPTY));
-            withdrawal.set(slot,available.copyWithCount(amount));
-            if (storage.commit(withdrawal)) { items.setStackInSlot(1,available.copyWithCount(amount)); return true; }
+        ItemStack extracted = CraftingInventorySource.extractFirstMatching(source, this::matchesSample, 64);
+        if (!extracted.isEmpty()) {
+            items.setStackInSlot(1, extracted);
+            return true;
         }
         return false;
     }
@@ -126,17 +132,21 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
             ItemStack candidate=items.getStackInSlot(slot);
             if(matchesSample(candidate)) { items.setStackInSlot(1,items.extractItem(slot,64,false)); return true; }
         }
-        for (Direction side : Direction.values()) {
+        for (Direction side : DIRECTIONS) {
             BlockPos pos = worldPosition.relative(side);
             if (!level.hasChunkAt(pos)) continue;
-            var be = level.getBlockEntity(pos);
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir()) continue;
+            BlockEntity be = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
             if (CraftingInventorySource.supported(be)) {
                 if (refillController(be)) return true;
                 continue;
             }
-            var handler = level.getCapability(Capabilities.ItemHandler.BLOCK,pos,side.getOpposite());
+            var handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, side.getOpposite());
             if (handler == null) continue;
-            for (int slot=0;slot<Math.min(handler.getSlots(),8192);slot++) {
+            int limit = Math.min(handler.getSlots(), 8192);
+            for (int slot=0;slot<limit;slot++) {
+                if (!matchesSample(handler.getStackInSlot(slot))) continue;
                 ItemStack candidate = handler.extractItem(slot,64,true);
                 if (!matchesSample(candidate)) continue;
                 ItemStack extracted = handler.extractItem(slot,Math.min(64,candidate.getCount()),false);
@@ -144,29 +154,42 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
             }
         }
         // The same nearby controller/storage integration used by the crafting processor.
-        BlockEntity nearest = null; double best = 65;
-        for (BlockPos pos : BlockPos.betweenClosed(worldPosition.offset(-8,-8,-8),worldPosition.offset(8,8,8))) {
-            double distance = pos.distSqr(worldPosition);
-            if (distance > 64 || distance >= best || !level.hasChunkAt(pos)) continue;
-            var be = level.getBlockEntity(pos);
-            if (CraftingInventorySource.supported(be)) { nearest = be; best = distance; }
-        }
+        BlockEntity nearest = CraftingInventorySource.findNearestSupported(level, worldPosition, 8);
         return nearest != null && refillController(nearest);
     }
+    private boolean hasDropsToExport() {
+        for (int slot = 2; slot < 11; slot++) {
+            if (!items.getStackInSlot(slot).isEmpty()) return true;
+        }
+        return false;
+    }
     private void exportDrops() {
-        if (fill) return;
-        for (Direction side : Direction.values()) {
+        if (fill || !hasDropsToExport()) return;
+        for (Direction side : DIRECTIONS) {
             BlockPos pos = worldPosition.relative(side);
-            if (!level.hasChunkAt(pos) || CraftingInventorySource.supported(level.getBlockEntity(pos))) continue;
-            var target = level.getCapability(Capabilities.ItemHandler.BLOCK,pos,side.getOpposite());
+            if (!level.hasChunkAt(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir()) continue;
+            BlockEntity be = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
+            if (CraftingInventorySource.supported(be)) continue;
+            var target = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, side.getOpposite());
             if (target == null) continue;
+            boolean anyLeft = false;
             for (int slot=2;slot<11;slot++) {
                 ItemStack stack = items.getStackInSlot(slot);
                 if (stack.isEmpty()) continue;
                 ItemStack rest = ItemHandlerHelper.insertItemStacked(target,stack.copy(),false);
                 if (rest.getCount() != stack.getCount()) items.setStackInSlot(slot,rest);
+                if (!rest.isEmpty()) anyLeft = true;
             }
+            if (!anyLeft) return;
         }
+    }
+    private ItemStack pickaxeStack() {
+        if (cachedPickaxe.isEmpty() || cachedPickaxe.getDamageValue() != 0) {
+            cachedPickaxe = new ItemStack(Items.NETHERITE_PICKAXE);
+        }
+        return cachedPickaxe;
     }
     private enum Result { SKIP, CHANGED, WAIT }
     private Result process(ServerLevel server, BlockPos pos, FakePlayer player) {
@@ -192,13 +215,15 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
             status = "protected"; return Result.WAIT;
         }
         var drops = old.isAir() || old.getBlock() instanceof LiquidBlock ? List.<ItemStack>of()
-                : Block.getDrops(old,server,pos,null,player,new ItemStack(Items.NETHERITE_PICKAXE));
+                : Block.getDrops(old,server,pos,null,player,pickaxeStack());
         if (!fill && miningUpgrade() && old.getDestroySpeed(server,pos)<0 && drops.isEmpty() && old.getBlock().asItem()!=Items.AIR)
             drops=List.of(new ItemStack(old.getBlock()));
-        var staged = new ItemStackHandler(9);
-        for (int i=0;i<9;i++) staged.setStackInSlot(i,items.getStackInSlot(i+2).copy());
-        for (ItemStack drop : drops) if (!ItemHandlerHelper.insertItemStacked(staged,drop.copy(),false).isEmpty()) {
-            status = "full"; return Result.WAIT;
+        boolean hasDrops = !drops.isEmpty();
+        if (hasDrops) {
+            for (int i=0;i<9;i++) stagedDrops.setStackInSlot(i,items.getStackInSlot(i+2).copy());
+            for (ItemStack drop : drops) if (!ItemHandlerHelper.insertItemStacked(stagedDrops,drop.copy(),false).isEmpty()) {
+                status = "full"; return Result.WAIT;
+            }
         }
         var snapshot = BlockSnapshot.create(server.dimension(),server,pos);
         if (!server.setBlock(pos,replacement,3)) return Result.SKIP;
@@ -206,7 +231,9 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
             snapshot.restore(); status = "protected"; return Result.WAIT;
         }
         if (fill) items.extractItem(1,1,false);
-        for (int i=0;i<9;i++) items.setStackInSlot(i+2,staged.getStackInSlot(i));
+        if (hasDrops) {
+            for (int i=0;i<9;i++) items.setStackInSlot(i+2,stagedDrops.getStackInSlot(i));
+        }
         return Result.CHANGED;
     }
     public static void tick(Level level, BlockPos pos, BlockState state, TerrainProcessorBlockEntity machine) {
@@ -217,10 +244,15 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
         if (!initialized) resetDefaults();
         exportDrops();
         if (!running) return;
-        if (!server.hasChunk(chunkX,chunkZ)) { status="unloaded"; update(); return; }
+        if (!server.hasChunk(chunkX,chunkZ)) {
+            if (!"unloaded".equals(status)) { status="unloaded"; update(); }
+            return;
+        }
+        String prevStatus = status;
+        int prevCursor = cursor;
         FakePlayer player = FakePlayerFactory.get(server,new GameProfile(owner,"[Terrain]"));
         player.setPos(worldPosition.getCenter());
-        player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.NETHERITE_PICKAXE));
+        player.setItemInHand(InteractionHand.MAIN_HAND, pickaxeStack());
         int edits=0;
         int tier=speedTier();
         int boundary=tier>=4?total():tier>=2?Math.min(total(),(cursor/256+1)*256):total();
@@ -231,24 +263,20 @@ public final class TerrainProcessorBlockEntity extends BlockEntity implements Me
             BlockPos target=new BlockPos(chunkX*16+(cell%16),startY+Integer.signum(endY-startY)*layer,chunkZ*16+cell/16);
             Result result=process(server,target,player);
             if (result==Result.WAIT && status.equals("full")) { exportDrops(); result=process(server,target,player); }
-            if (result==Result.WAIT) { update(); return; }
+            if (result==Result.WAIT) {
+                if (!status.equals(prevStatus) || cursor != prevCursor) update();
+                return;
+            }
             cursor++;
             if (result==Result.CHANGED) { changed++; edits++; }
         }
         status=cursor>=total()?"done":"working";
         if (cursor>=total()) running=false;
         setChanged();
-        if (!running || server.getGameTime()%20==0) sync();
+        if (!running || !status.equals(prevStatus) || server.getGameTime()%20==0) sync();
     }
     public IItemHandler itemCapability() {
-        return new IItemHandler() {
-            public int getSlots(){return 10;}
-            public ItemStack getStackInSlot(int slot){return items.getStackInSlot(slot+1);}
-            public ItemStack insertItem(int slot,ItemStack stack,boolean simulate){return slot==0?items.insertItem(1,stack,simulate):stack;}
-            public ItemStack extractItem(int slot,int amount,boolean simulate){return slot==0?ItemStack.EMPTY:items.extractItem(slot+1,amount,simulate);}
-            public int getSlotLimit(int slot){return 64;}
-            public boolean isItemValid(int slot,ItemStack stack){return slot==0&&isBuildingMaterial(stack);}
-        };
+        return cachedItemCapability;
     }
     public void dropContents() { if(level!=null) for(int i=0;i<11;i++) Containers.dropItemStack(level,worldPosition.getX()+.5,worldPosition.getY()+.5,worldPosition.getZ()+.5,items.getStackInSlot(i));
         if(level!=null) for(int i=0;i<4;i++) Containers.dropItemStack(level,worldPosition.getX()+.5,worldPosition.getY()+.5,worldPosition.getZ()+.5,upgrades.getStackInSlot(i)); }

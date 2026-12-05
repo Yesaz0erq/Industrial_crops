@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 
 public final class IntegratedSmeltingFurnaceMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     public static final int GRID_X = 8, GRID_Y = 24;
     /** Storage-upgrade slot, in the side panel to the right of the window (Incinerator-style). */
     public static final int STORAGE_UPGRADE_X = 188, STORAGE_UPGRADE_Y = 82;
@@ -122,6 +123,12 @@ public final class IntegratedSmeltingFurnaceMenu extends AbstractContainerMenu i
         public ItemStack remove(int amount) {
             return super.remove(Math.min(amount, getItem().getMaxStackSize()));
         }
+
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            furnace.notifyStorageSlotChanged(getSlotIndex());
+        }
     }
 
     public IntegratedSmeltingFurnaceBlockEntity furnace() { return furnace; }
@@ -202,7 +209,7 @@ public final class IntegratedSmeltingFurnaceMenu extends AbstractContainerMenu i
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.INTEGRATED_SMELTING_FURNACE.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.INTEGRATED_SMELTING_FURNACE.get());
     }
 
     private static IntegratedSmeltingFurnaceBlockEntity readBlockEntity(Inventory inventory, FriendlyByteBuf buffer) {

@@ -27,22 +27,28 @@ public final class SatelliteRocketItem extends BlockItem {
       return this.getBlock() instanceof SatelliteRocketBlock rocket ? rocket.tier() : 0;
    }
 
+   @SuppressWarnings("deprecation")
    public static int durability(ItemStack stack) {
-      CompoundTag tag = ((CustomData)stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)).copyTag();
-      if (tag.contains("SatelliteDurability")) {
-         return Math.max(0, tag.getInt("SatelliteDurability"));
-      } else {
-         return stack.getItem() instanceof SatelliteRocketItem item ? SatelliteNetworkData.defaultDurability(item.tier()) : 0;
+      CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+      if (data != null) {
+         CompoundTag tag = data.getUnsafe();
+         if (tag.contains("SatelliteDurability")) {
+            return Math.max(0, tag.getInt("SatelliteDurability"));
+         }
       }
+      return stack.getItem() instanceof SatelliteRocketItem item ? SatelliteNetworkData.defaultDurability(item.tier()) : 0;
    }
 
+   @SuppressWarnings("deprecation")
    public static int maxDurability(ItemStack stack) {
-      CompoundTag tag = ((CustomData)stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)).copyTag();
-      if (tag.contains("SatelliteMaxDurability")) {
-         return Math.max(1, tag.getInt("SatelliteMaxDurability"));
-      } else {
-         return stack.getItem() instanceof SatelliteRocketItem item ? Math.max(1, SatelliteNetworkData.defaultDurability(item.tier())) : 1;
+      CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+      if (data != null) {
+         CompoundTag tag = data.getUnsafe();
+         if (tag.contains("SatelliteMaxDurability")) {
+            return Math.max(1, tag.getInt("SatelliteMaxDurability"));
+         }
       }
+      return stack.getItem() instanceof SatelliteRocketItem item ? Math.max(1, SatelliteNetworkData.defaultDurability(item.tier())) : 1;
    }
 
    public static void setDurability(ItemStack stack, int durability, int max) {

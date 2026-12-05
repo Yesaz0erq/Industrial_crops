@@ -10,6 +10,11 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** Shared structure summary; every detail comes from the server's packed status. */
 final class ApScreens {
+   private static final ApStructure.Category[] CATEGORIES = ApStructure.Category.values();
+   private static final String[] HELP_FARM = {"origin", "farm", "expansion", "projection"};
+   private static final String[] HELP_RANCH = {"origin", "ranch", "expansion", "projection"};
+   private static final String[] HELP_SLIME = {"origin", "slime_farm", "expansion", "projection"};
+
    private ApScreens() {}
 
    static int chunks(ApStructure.Status status) {
@@ -40,12 +45,12 @@ final class ApScreens {
       lines.add(Component.translatable("gui.industrialcrops.ap.help.title").withStyle(ChatFormatting.GOLD).getVisualOrderText());
       lines.add(footprint(status).withStyle(ChatFormatting.WHITE).getVisualOrderText());
       if (!status.loaded()) lines.add(Component.translatable("gui.industrialcrops.ap.unloaded").withStyle(ChatFormatting.RED).getVisualOrderText());
-      for (ApStructure.Category category : ApStructure.Category.values()) {
+      for (ApStructure.Category category : CATEGORIES) {
          boolean complete = status.complete(category);
          lines.add(Component.literal(complete ? "✔ " : "✖ ").append(category(category)).withStyle(complete ? ChatFormatting.GREEN : ChatFormatting.RED).getVisualOrderText());
       }
-      String type = status.slime() ? "slime_farm" : (status.livestock() ? "ranch" : "farm");
-      for (String key : new String[]{"origin", type, "expansion", "projection"}) {
+      String[] keys = status.slime() ? HELP_SLIME : (status.livestock() ? HELP_RANCH : HELP_FARM);
+      for (String key : keys) {
          lines.addAll(font.split(Component.translatable("gui.industrialcrops.ap.help." + key).withStyle(ChatFormatting.GRAY), 240));
       }
    }

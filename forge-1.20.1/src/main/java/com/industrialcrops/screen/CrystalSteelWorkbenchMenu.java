@@ -23,6 +23,8 @@ public final class CrystalSteelWorkbenchMenu extends AbstractContainerMenu {
     private final CraftingContainer inputs = new TransientCraftingContainer(this, GRID_SIZE, GRID_SIZE);
     private final ResultContainer result = new ResultContainer();
     private boolean consuming;
+    private boolean gridDirty = true;
+    private FluidStack lastFluid = FluidStack.EMPTY;
     private final Player player;
     private final CrystalSteelWorkbenchBlockEntity blockEntity;
     private final ContainerLevelAccess access;
@@ -64,29 +66,59 @@ public final class CrystalSteelWorkbenchMenu extends AbstractContainerMenu {
     public CraftingContainer craftingInputs() { return inputs; }
 
     @Override public void slotsChanged(Container container) {
+        gridDirty = true;
+        refreshResult();
+    }
+
+    private void refreshResult() {
         if (consuming || !(player instanceof ServerPlayer serverPlayer)) return;
-        CraftingContainer input = inputs;
+        FluidStack currentFluid = fluid();
+        boolean fluidChanged = !fluidMatches(lastFluid, currentFluid);
+        if (!gridDirty && !fluidChanged) return;
+        gridDirty = false;
+        if (fluidChanged) {
+            lastFluid = currentFluid.isEmpty() ? FluidStack.EMPTY : currentFluid.copy();
+        }
         ItemStack output = ItemStack.EMPTY;
-        var custom = CrystalWorkbenchRecipes.find(inputs);
-        var recipe = player.level().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, player.level());
-        if (custom != null) {
+        if (hasAnyGridInput()) {
+            var custom = CrystalWorkbenchRecipes.find(inputs);
+            if (custom != null) {
+                result.setRecipeUsed(null);
+                if (custom.hasFluid(currentFluid)) output = CrystalWorkbenchRecipes.assemble(custom, inputs);
+            } else {
+                var recipe = player.level().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, inputs, player.level());
+                if (recipe.isPresent() && result.setRecipeUsed(player.level(), serverPlayer, recipe.get())) {
+                    ItemStack assembled = recipe.get().assemble(inputs, player.level().registryAccess());
+                    if (assembled.isItemEnabled(player.level().enabledFeatures())) output = assembled;
+                }
+            }
+        } else {
             result.setRecipeUsed(null);
-            if(custom.hasFluid(fluid())) output=CrystalWorkbenchRecipes.assemble(custom, inputs);
-        } else if (recipe.isPresent() && result.setRecipeUsed(player.level(), serverPlayer, recipe.get())) {
-            ItemStack assembled = recipe.get().assemble(input, player.level().registryAccess());
-            if (assembled.isItemEnabled(player.level().enabledFeatures())) output = assembled;
         }
         if (ItemStack.matches(result.getItem(0), output)) return;
         result.setItem(0, output);
         setRemoteSlot(0, output);
         serverPlayer.connection.send(new ClientboundContainerSetSlotPacket(containerId, incrementStateId(), 0, output));
     }
+
+    private boolean hasAnyGridInput() {
+        for (int i = 0; i < 25; i++) {
+            if (!inputs.getItem(i).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    private static boolean fluidMatches(FluidStack a, FluidStack b) {
+        if (a.isEmpty()) return b.isEmpty();
+        return !b.isEmpty() && a.getAmount() == b.getAmount() && a.isFluidEqual(b);
+    }
+
     @Override public void broadcastChanges() {
-        slotsChanged(inputs);
+        refreshResult();
         super.broadcastChanges();
     }
     @Override public void clicked(int slot, int button, ClickType type, Player player) {
-        slotsChanged(inputs);
+        refreshResult();
         super.clicked(slot, button, type, player);
     }
     @Override public void removed(Player player) {
@@ -101,7 +133,7 @@ public final class CrystalSteelWorkbenchMenu extends AbstractContainerMenu {
     }
     @Override public ItemStack quickMoveStack(Player player, int index) {
         if (index < 0 || index >= slots.size()) return ItemStack.EMPTY;
-        slotsChanged(inputs);
+        refreshResult();
         Slot slot = slots.get(index);
         if (index == 0 && !slot.mayPickup(player)) return ItemStack.EMPTY;
         if (!slot.hasItem()) return ItemStack.EMPTY;

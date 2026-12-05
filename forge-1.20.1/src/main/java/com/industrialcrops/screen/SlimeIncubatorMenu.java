@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 
 public final class SlimeIncubatorMenu extends AbstractContainerMenu implements UpgradeableMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
     private static final int INPUT_SLOT = SlimeIncubatorBlockEntity.INPUT_SLOT;
     private static final int OUTPUT_SLOT = SlimeIncubatorBlockEntity.OUTPUT_SLOT;
     public static final int UPGRADE_X=-58,UPGRADE_Y=24,UPGRADE_SPACING=18;
@@ -126,7 +127,7 @@ public final class SlimeIncubatorMenu extends AbstractContainerMenu implements U
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(ContainerLevelAccess.create(player.level(), pos), player, ModBlocks.SLIME_INCUBATOR.get());
+        return stillValid(this.levelAccess.get(player.level(), pos), player, ModBlocks.SLIME_INCUBATOR.get());
     }
 
     private void addPlayerInventory(Inventory inventory, int x, int y) {

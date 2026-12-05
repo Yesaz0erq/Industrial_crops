@@ -31,6 +31,14 @@ public final class CraftingProcessorBlockEntity extends BlockEntity implements M
         @Override public boolean isItemValid(int slot,ItemStack stack) { return slot==0 || slot==1 && stack.is(ModItems.REMOTE_ACCESS_DEVICE.get()); }
         @Override protected void onContentsChanged(int slot) { setChanged(); if(slot<2) status="select"; sync(); }
     };
+    private final IItemHandler cachedOutputCapability = new IItemHandler() {
+        public int getSlots(){return 9;}
+        public ItemStack getStackInSlot(int slot){return items.getStackInSlot(slot+2);}
+        public ItemStack insertItem(int slot,ItemStack stack,boolean simulate){return stack;}
+        public ItemStack extractItem(int slot,int amount,boolean simulate){return items.extractItem(slot+2,amount,simulate);}
+        public int getSlotLimit(int slot){return 64;}
+        public boolean isItemValid(int slot,ItemStack stack){return false;}
+    };
     private ItemStack ghost=ItemStack.EMPTY;
     private String status="select", binding="";
     private int operations, requested=1;
@@ -60,13 +68,7 @@ public final class CraftingProcessorBlockEntity extends BlockEntity implements M
             }
             binding=be.getBlockState().getBlock().getDescriptionId()+"|"+link.pos().toShortString(); return be;
         }
-        BlockEntity nearest=null; double distance=65;
-        for (BlockPos pos : BlockPos.betweenClosed(worldPosition.offset(-8,-8,-8),worldPosition.offset(8,8,8))) {
-            double d=pos.distSqr(worldPosition);
-            if(d>64 || d>=distance || !level.hasChunkAt(pos)) continue;
-            BlockEntity be=level.getBlockEntity(pos);
-            if(CraftingInventorySource.supported(be)) { nearest=be; distance=d; }
-        }
+        BlockEntity nearest = CraftingInventorySource.findNearestSupported(level, worldPosition, 8);
         if(nearest!=null) binding=nearest.getBlockState().getBlock().getDescriptionId()+"|"+nearest.getBlockPos().toShortString();
         else { binding=""; status="unbound"; }
         return nearest;
@@ -98,14 +100,7 @@ public final class CraftingProcessorBlockEntity extends BlockEntity implements M
         sync();
     }
     public IItemHandler outputCapability() {
-        return new IItemHandler() {
-            public int getSlots(){return 9;}
-            public ItemStack getStackInSlot(int slot){return items.getStackInSlot(slot+2);}
-            public ItemStack insertItem(int slot,ItemStack stack,boolean simulate){return stack;}
-            public ItemStack extractItem(int slot,int amount,boolean simulate){return items.extractItem(slot+2,amount,simulate);}
-            public int getSlotLimit(int slot){return 64;}
-            public boolean isItemValid(int slot,ItemStack stack){return false;}
-        };
+        return cachedOutputCapability;
     }
     public void dropContents() { if(level!=null) for(int i=0;i<11;i++) net.minecraft.world.Containers.dropItemStack(level,worldPosition.getX()+.5,worldPosition.getY()+.5,worldPosition.getZ()+.5,items.getStackInSlot(i).copy()); }
     private void sync() { if(level!=null&&!level.isClientSide) level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),3); }

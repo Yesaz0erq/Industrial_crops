@@ -13,9 +13,11 @@ import com.industrialcrops.recipe.RootOreExtractorRecipeDisplay;
 import com.industrialcrops.recipe.RootOreExtractorRecipes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -60,6 +62,9 @@ public final class FieldGuideScreen extends Screen {
    private static final int COLUMN_FILL = -4933448;
    private static int rememberedChapter;
    private static int rememberedPage;
+   private static final Map<String, ItemStack> ICON_CACHE = new ConcurrentHashMap<>();
+   private final Map<Item, FieldGuideScreen.RecipeView> recipeCache = new IdentityHashMap<>();
+   private List<FormattedCharSequence> noRecipeNote = List.of();
    private int left;
    private int top;
    private int chapter;
@@ -156,6 +161,7 @@ public final class FieldGuideScreen extends Screen {
       this.columnW = 68;
       this.columnH = this.screenH;
       this.navY = this.top + 230 - 25;
+      this.noRecipeNote = this.font.split(Component.translatable("gui.industrialcrops.guide.no_recipe"), 50);
       this.loadPage();
    }
 
@@ -196,7 +202,18 @@ public final class FieldGuideScreen extends Screen {
       this.scroll = 0.0;
       this.recipeRequested = current.recipe() != null;
       ItemStack target = this.recipeRequested ? stackOf(current.recipe()) : ItemStack.EMPTY;
-      this.recipe = target.isEmpty() ? null : FieldGuideScreen.RecipeView.find(target.getItem());
+      if (target.isEmpty()) {
+         this.recipe = null;
+      } else {
+         Item targetItem = target.getItem();
+         if (this.recipeCache.containsKey(targetItem)) {
+            this.recipe = this.recipeCache.get(targetItem);
+         } else {
+            FieldGuideScreen.RecipeView found = FieldGuideScreen.RecipeView.find(targetItem);
+            this.recipeCache.put(targetItem, found);
+            this.recipe = found;
+         }
+      }
       if (this.recipeRequested && this.recipe == null && !target.isEmpty()) {
          this.recipe = FieldGuideScreen.RecipeView.worldOnly(target);
       }
@@ -214,8 +231,13 @@ public final class FieldGuideScreen extends Screen {
    }
 
    private static ItemStack stackOf(String id) {
-      ResourceLocation location = ResourceLocation.tryParse(id);
-      return location == null ? ItemStack.EMPTY : BuiltInRegistries.ITEM.getOptional(location).<ItemStack>map(ItemStack::new).orElse(ItemStack.EMPTY);
+      if (id == null || id.isEmpty()) {
+         return ItemStack.EMPTY;
+      }
+      return ICON_CACHE.computeIfAbsent(id, key -> {
+         ResourceLocation location = ResourceLocation.tryParse(key);
+         return location == null ? ItemStack.EMPTY : BuiltInRegistries.ITEM.getOptional(location).map(ItemStack::new).orElse(ItemStack.EMPTY);
+      });
    }
 
    private void goTo(int newChapter, int newPage) {
@@ -468,7 +490,7 @@ public final class FieldGuideScreen extends Screen {
                }
             }
          } else if (this.recipe != null) {
-            List<FormattedCharSequence> note = this.font.split(Component.translatable("gui.industrialcrops.guide.no_recipe"), 50);
+            List<FormattedCharSequence> note = this.noRecipeNote;
 
             for (int ix = 0; ix < note.size() && ix < 4; ix++) {
                int noteWidth = this.font.width(note.get(ix));

@@ -181,10 +181,12 @@ public final class RemoteAccessDeviceItem extends Item {
         return null;
     }
 
+    @SuppressWarnings("deprecation")
     public static @Nullable Binding readBinding(ItemStack stack) {
         if (!(stack.getItem() instanceof RemoteAccessDeviceItem)) return null;
-        CustomData data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
-        var tag = data.copyTag();
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null) return null;
+        var tag = data.getUnsafe();
         String dimension = tag.getString(DIMENSION_TAG);
         String kind = tag.getString(KIND_TAG);
         if (dimension.isEmpty() || !tag.contains(POS_TAG, Tag.TAG_LONG) ||

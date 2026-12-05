@@ -20,6 +20,7 @@ public final class CopperFluidStorageCabinetRenderer
     private static final float MAX = 12.8F / 16.0F;
     private static final float BOTTOM = 3.2F / 16.0F;
     private static final float TOP = 12.8F / 16.0F;
+    private static final RenderType FLUID_RENDER_TYPE = RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
 
     public CopperFluidStorageCabinetRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -50,7 +51,7 @@ public final class CopperFluidStorageCabinetRenderer
         int green = tint >> 8 & 255;
         int blue = tint & 255;
 
-        VertexConsumer vertices = buffers.getBuffer(RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS));
+        VertexConsumer vertices = buffers.getBuffer(FLUID_RENDER_TYPE);
         PoseStack.Pose pose = poseStack.last();
         float u0 = sprite.getU0();
         float u1 = sprite.getU1();

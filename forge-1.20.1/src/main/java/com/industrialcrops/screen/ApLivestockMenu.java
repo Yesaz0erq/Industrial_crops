@@ -18,6 +18,7 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.items.SlotItemHandler;
 public final class ApLivestockMenu extends AbstractContainerMenu implements ApMachineMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    public static final int SLOTS_X = 34;
    public static final int ROW1_Y = 104;
    public static final int ROW2_Y = 122;
@@ -114,7 +115,7 @@ public final class ApLivestockMenu extends AbstractContainerMenu implements ApMa
       return ApMenus.quickMove(this, var1, var2, MACHINE_SLOTS, 0, 9, 18);
    }
    public boolean stillValid(Player var1) {
-      return stillValid(ContainerLevelAccess.create(var1.level(), this.pos), var1, (Block)ModBlocks.AP_LIVESTOCK_CONTROLLER.get());
+      return stillValid(this.levelAccess.get(var1.level(), this.pos), var1, (Block)ModBlocks.AP_LIVESTOCK_CONTROLLER.get());
    }
    public boolean move(ItemStack var1, int var2, int var3, boolean var4) {
       return this.moveItemStackTo(var1, var2, var3, var4);

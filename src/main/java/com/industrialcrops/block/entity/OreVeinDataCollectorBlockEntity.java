@@ -1,4 +1,5 @@
 package com.industrialcrops.block.entity;
+import com.industrialcrops.machine.MachineEnergyStorage;
 
 import com.industrialcrops.block.OreVeinDataCollectorBlock;
 import com.industrialcrops.item.FluxOreGelItem;
@@ -63,10 +64,12 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
          setChanged();
       }
    };
-   private final Energy energy = new Energy();
+   private final MachineEnergyStorage energy = new MachineEnergyStorage(ENERGY_CAPACITY, ENERGY_INPUT, this::setChanged);
    private int progress;
    private int scanned;
    private int status = STATUS_NO_SLIMEBALL;
+   private @Nullable List<FluxOreIndex.OreType> cachedGelTypes;
+   private ItemStack cachedGel = ItemStack.EMPTY;
    private final ContainerData data = new ContainerData() {
       @Override
       public int get(int index) {
@@ -105,7 +108,6 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
    }
 
    private boolean work(ServerLevel server) {
-      List<FluxOreIndex.OreType> types = FluxOreIndex.types(server);
       ItemStack input = inventory.getStackInSlot(INPUT_SLOT);
       if (!input.is(Items.SLIME_BALL)) {
          setStatus(STATUS_NO_SLIMEBALL);
@@ -116,12 +118,13 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
          }
          return false;
       }
+      List<FluxOreIndex.OreType> types = FluxOreIndex.types(server);
       if (types.isEmpty()) {
          setStatus(STATUS_NO_ORES);
          return false;
       }
       if (scanned >= types.size()) {
-         ItemStack result = gel(server, types);
+         ItemStack result = gelPrototype(server, types);
          // Survey complete: wait until the output has room for the gel.
          if (!fits(result)) {
             setStatus(STATUS_OUTPUT_BLOCKED);
@@ -141,12 +144,20 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
          scanned++;
          server.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.8F, 1.2F + 0.05F * scanned);
          if (scanned >= types.size()) {
-            ItemStack result = gel(server, types);
+            ItemStack result = gelPrototype(server, types);
             if (fits(result)) finish(server, result);
          }
       }
       setChanged();
       return true;
+   }
+
+   private ItemStack gelPrototype(ServerLevel server, List<FluxOreIndex.OreType> types) {
+      if (cachedGelTypes != types || cachedGel.isEmpty()) {
+         cachedGelTypes = types;
+         cachedGel = gel(server, types);
+      }
+      return cachedGel;
    }
 
    private static ItemStack gel(ServerLevel server, List<FluxOreIndex.OreType> types) {
@@ -162,7 +173,7 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
    private void finish(ServerLevel server, ItemStack result) {
       inventory.extractItem(INPUT_SLOT, 1, false);
       ItemStack output = inventory.getStackInSlot(OUTPUT_SLOT);
-      if (output.isEmpty()) inventory.setStackInSlot(OUTPUT_SLOT, result);
+      if (output.isEmpty()) inventory.setStackInSlot(OUTPUT_SLOT, result.copy());
       else {
          output.grow(1);
          inventory.setStackInSlot(OUTPUT_SLOT, output);
@@ -204,18 +215,20 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
       return energy;
    }
 
-   public IItemHandler getAutomationHandler() {
-      return new RangedWrapper(inventory, 0, 2) {
-         @Override
-         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            return slot == INPUT_SLOT ? super.insertItem(slot, stack, simulate) : stack;
-         }
+   private final IItemHandler automationHandler = new RangedWrapper(inventory, 0, 2) {
+      @Override
+      public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+         return slot == INPUT_SLOT ? super.insertItem(slot, stack, simulate) : stack;
+      }
 
-         @Override
-         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return slot == OUTPUT_SLOT ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
-         }
-      };
+      @Override
+      public ItemStack extractItem(int slot, int amount, boolean simulate) {
+         return slot == OUTPUT_SLOT ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+      }
+   };
+
+   public IItemHandler getAutomationHandler() {
+      return automationHandler;
    }
 
    public List<ItemStack> collectDrops() {
@@ -249,29 +262,9 @@ public final class OreVeinDataCollectorBlockEntity extends BlockEntity implement
          inventory.deserializeNBT(registries, tag.getCompound("Inventory"));
          MachineInventoryHelper.ensureSize(inventory, 2);
       }
-      energy.set(tag.getInt("Energy"));
+      energy.setStored(tag.getInt("Energy"));
       progress = Math.max(0, tag.getInt("Progress"));
       scanned = Math.max(0, tag.getInt("Scanned"));
    }
 
-   private final class Energy extends EnergyStorage {
-      Energy() {
-         super(ENERGY_CAPACITY, ENERGY_INPUT, 0);
-      }
-
-      void set(int value) {
-         this.energy = Math.max(0, Math.min(capacity, value));
-      }
-
-      void consume(int value) {
-         this.energy = Math.max(0, this.energy - value);
-      }
-
-      @Override
-      public int receiveEnergy(int amount, boolean simulate) {
-         int received = super.receiveEnergy(amount, simulate);
-         if (!simulate && received > 0) setChanged();
-         return received;
-      }
-   }
 }

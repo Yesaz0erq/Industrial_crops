@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
 public final class SatelliteReceiverMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    private final BlockPos pos;
    private final ContainerData data;
 
@@ -51,7 +52,7 @@ public final class SatelliteReceiverMenu extends AbstractContainerMenu {
    }
 
    public boolean stillValid(Player player) {
-      return stillValid(ContainerLevelAccess.create(player.level(), this.pos), player, (Block)ModBlocks.SATELLITE_RECEIVER.get());
+      return stillValid(this.levelAccess.get(player.level(), this.pos), player, (Block)ModBlocks.SATELLITE_RECEIVER.get());
    }
 
    public ItemStack quickMoveStack(Player player, int index) {

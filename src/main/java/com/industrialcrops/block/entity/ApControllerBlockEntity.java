@@ -28,6 +28,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
    protected final ApUpgrades upgrades = new ApUpgrades(this::upgradesChanged);
    protected ApStructure.Status structure = new ApStructure.Status(0, 0, false, false);
    private ApStructure.Layout cachedLayout;
+   private @org.jetbrains.annotations.Nullable BlockPos cachedWaterPos;
    private boolean structureDirty = true;
    private boolean projection = true;
    private int clientExpansionTier;
@@ -48,6 +49,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
       Direction direction = this.facing();
       if (this.cachedLayout == null || this.cachedLayout.tier() != tier || this.cachedLayout.facing() != direction) {
          this.cachedLayout = ApStructure.layout(this.worldPosition, direction, this.structureType(), tier);
+         this.cachedWaterPos = null;
          this.structureDirty = true;
          this.structure = ApStructure.Status.empty(this.structureType(), tier);
          this.onStructureChanged();
@@ -74,7 +76,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
 
    protected void checkStructure() {
       if (this.level != null && !this.level.isClientSide()) {
-         this.setStructureStatus(this.layout().check(this.level));
+         this.setStructureStatus(this.layout().check(this.level, this.cachedWaterPos, water -> this.cachedWaterPos = water));
          this.structureDirty = false;
       }
    }
@@ -88,12 +90,7 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
    }
 
    protected boolean workAreaLoaded() {
-      if (this.level == null) return false;
-      for (long key : ApUpgrades.footprintChunks(this.layout().bounds())) {
-         ChunkPos chunk = new ChunkPos(key);
-         if (!this.level.hasChunk(chunk.x, chunk.z)) return false;
-      }
-      return true;
+      return this.level != null && this.layout().allChunksLoaded(this.level);
    }
 
    protected boolean workPosLoaded(BlockPos pos) {
@@ -101,7 +98,9 @@ public abstract class ApControllerBlockEntity extends BlockEntity implements Men
          && this.level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
    }
 
-   protected boolean shouldCheckStructure(long time) { return time % 20L == 0L; }
+   protected boolean shouldCheckStructure(long time) {
+      return Math.floorMod(time + this.worldPosition.asLong(), 20L) == 0L;
+   }
 
    protected void tickCommon(ServerLevel level, long time) {
       ApStructure.Layout current = this.layout();

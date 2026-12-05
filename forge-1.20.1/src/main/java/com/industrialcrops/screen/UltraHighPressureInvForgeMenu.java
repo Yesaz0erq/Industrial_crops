@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.items.SlotItemHandler;
 public final class UltraHighPressureInvForgeMenu extends AbstractContainerMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    private static final int MACHINE_SLOTS = 5;
    public static final int MACHINE_X = 118;
    public static final int INPUT_X = 132;
@@ -133,7 +134,7 @@ public final class UltraHighPressureInvForgeMenu extends AbstractContainerMenu {
       }
    }
    public boolean stillValid(Player player) {
-      return stillValid(ContainerLevelAccess.create(player.level(), this.pos), player, (Block)ModBlocks.ULTRA_HIGH_PRESSURE_INV_FORGE.get());
+      return stillValid(this.levelAccess.get(player.level(), this.pos), player, (Block)ModBlocks.ULTRA_HIGH_PRESSURE_INV_FORGE.get());
    }
    private static UltraHighPressureInvForgeBlockEntity read(Inventory inventory, FriendlyByteBuf buffer) {
       BlockEntity blockEntity = inventory.player.level().getBlockEntity(buffer.readBlockPos());

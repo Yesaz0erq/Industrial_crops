@@ -20,6 +20,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 public final class ApAgricultureMenu extends AbstractContainerMenu implements ApMachineMenu {
+    private final CachedLevelAccess levelAccess = new CachedLevelAccess();
    public static final int SLOTS_X = 34;
    public static final int ROW1_Y = 104;
    public static final int ROW2_Y = 122;
@@ -142,7 +143,7 @@ public final class ApAgricultureMenu extends AbstractContainerMenu implements Ap
    }
 
    public boolean stillValid(Player var1) {
-      return stillValid(ContainerLevelAccess.create(var1.level(), this.pos), var1, (Block)ModBlocks.AP_AGRICULTURE_CONTROLLER.get());
+      return stillValid(this.levelAccess.get(var1.level(), this.pos), var1, (Block)ModBlocks.AP_AGRICULTURE_CONTROLLER.get());
    }
 
    public boolean move(ItemStack var1, int var2, int var3, boolean var4) {

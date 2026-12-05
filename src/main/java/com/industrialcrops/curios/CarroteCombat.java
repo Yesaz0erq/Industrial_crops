@@ -114,6 +114,7 @@ public final class CarroteCombat {
         if (victim.isSleeping()) victim.stopSleeping();
         victim.getCombatTracker().recordDamage(source, amount);
         setHealth(victim, victim.getHealth() - amount);
+        CarroteAdvancedEffects.applyLifesteal(attacker, victim, amount);
         victim.level().broadcastDamageEvent(victim, source);
         victim.gameEvent(GameEvent.ENTITY_DAMAGE);
         victim.hurtMarked = true;

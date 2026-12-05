@@ -5,9 +5,12 @@ import com.industrialcrops.registry.ModBlockEntities;
 import com.industrialcrops.screen.ItemNetworkTerminalMenu;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -33,6 +36,8 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
    private static final int MAX_NETWORK_NODES = 512;
    public static final int RECONSTRUCTION_BATCH_SIZE = 64;
    private final List<ItemNetworkTerminalBlockEntity.Entry> entries = new ArrayList<>();
+   private final Map<EntryKey, Integer> entryIndex = new HashMap<>();
+   private int contentVersion;
    private int selectedIndex = -1;
    public ItemNetworkTerminalBlockEntity(BlockPos pos, BlockState state) {
       super((BlockEntityType)ModBlockEntities.ITEM_NETWORK_TERMINAL.get(), pos, state);
@@ -93,7 +98,7 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
             } else {
                entry.count -= (long)amount;
                if (entry.count <= 0L) {
-                  this.entries.remove(index);
+                  this.removeEntryAt(index);
                   this.selectedIndex = -1;
                }
                this.setChanged();
@@ -128,14 +133,23 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
    public int size() {
       return this.entries.size();
    }
+   public int contentVersion() {
+      return this.contentVersion;
+   }
    public List<Integer> matchingIndices(String query) {
-      List<Integer> matches = new ArrayList<>();
+      int size = this.entries.size();
       String normalized = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
-      for (int index = 0; index < this.entries.size(); index++) {
-         ItemStack stack = this.entries.get(index).stack;
-         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().toLowerCase(Locale.ROOT);
-         String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
-         if (normalized.isEmpty() || id.contains(normalized) || name.contains(normalized)) {
+      if (normalized.isEmpty()) {
+         List<Integer> all = new ArrayList<>(size);
+         for (int index = 0; index < size; index++) {
+            all.add(index);
+         }
+         return all;
+      }
+      List<Integer> matches = new ArrayList<>();
+      for (int index = 0; index < size; index++) {
+         Entry entry = this.entries.get(index);
+         if (entry.lowercaseId().contains(normalized) || entry.lowercaseName().contains(normalized)) {
             matches.add(index);
          }
       }
@@ -154,26 +168,26 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
       this.add(stack, amount);
    }
    public ItemStack craftingStored(ItemStack key) {
-      for (ItemNetworkTerminalBlockEntity.Entry entry : this.entries) {
-         if (ItemStack.isSameItemSameTags(entry.stack, key)) {
-            return key.copyWithCount((int)Math.min(1000000L, entry.count));
-         }
+      Integer idx = this.entryIndex.get(new EntryKey(key));
+      if (idx != null) {
+         Entry entry = this.entries.get(idx);
+         return key.copyWithCount((int)Math.min(1000000L, entry.count));
       }
       return ItemStack.EMPTY;
    }
    public ItemStack craftingExtract(ItemStack key, int amount) {
-      for (int i = 0; i < this.entries.size(); i++) {
-         ItemNetworkTerminalBlockEntity.Entry entry = this.entries.get(i);
-         if (ItemStack.isSameItemSameTags(entry.stack, key)) {
-            int taken = (int)Math.min(entry.count, (long)Math.max(0, amount));
-            entry.count -= (long)taken;
-            if (entry.count == 0L) {
-               this.entries.remove(i);
-               this.selectedIndex = -1;
-            }
-            this.setChanged();
-            return key.copyWithCount(taken);
+      Integer idx = this.entryIndex.get(new EntryKey(key));
+      if (idx != null) {
+         int i = idx;
+         Entry entry = this.entries.get(i);
+         int taken = (int)Math.min(entry.count, (long)Math.max(0, amount));
+         entry.count -= (long)taken;
+         if (entry.count == 0L) {
+            this.removeEntryAt(i);
+            this.selectedIndex = -1;
          }
+         this.setChanged();
+         return key.copyWithCount(taken);
       }
       return ItemStack.EMPTY;
    }
@@ -184,7 +198,7 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
             ItemStack extracted = entry.stack.copyWithCount(1);
             entry.count--;
             if (entry.count <= 0L) {
-               this.entries.remove(index);
+               this.removeEntryAt(index);
                if (this.selectedIndex == index) {
                   this.selectedIndex = -1;
                } else if (this.selectedIndex > index) {
@@ -207,16 +221,28 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
    }
    private void store(ItemStack stack, long amount) {
       if (!stack.isEmpty() && amount > 0L) {
-         for (ItemNetworkTerminalBlockEntity.Entry entry : this.entries) {
-            if (ItemStack.isSameItemSameTags(entry.stack, stack)) {
-               entry.count = Math.min(Long.MAX_VALUE, entry.count + amount);
-               this.setChanged();
-               return;
-            }
+         Integer idx = this.entryIndex.get(new EntryKey(stack));
+         if (idx != null) {
+            Entry entry = this.entries.get(idx);
+            entry.count = Math.min(Long.MAX_VALUE, entry.count + amount);
+            this.setChanged();
+            return;
          }
-         this.entries.add(new ItemNetworkTerminalBlockEntity.Entry(stack.copyWithCount(1), amount));
+         ItemStack storedStack = stack.copyWithCount(1);
+         int newIndex = this.entries.size();
+         this.entries.add(new ItemNetworkTerminalBlockEntity.Entry(storedStack, amount));
+         this.entryIndex.put(new EntryKey(storedStack), newIndex);
+         this.contentVersion++;
          this.setChanged();
       }
+   }
+   private void removeEntryAt(int index) {
+      Entry removed = this.entries.remove(index);
+      this.entryIndex.remove(new EntryKey(removed.stack));
+      for (int i = index; i < this.entries.size(); i++) {
+         this.entryIndex.put(new EntryKey(this.entries.get(i).stack), i);
+      }
+      this.contentVersion++;
    }
    private boolean validIndex(int index) {
       return index >= 0 && index < this.entries.size() && this.entries.get(index).count > 0L;
@@ -267,16 +293,14 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
             BlockPos current = queue.removeFirst();
             for (Direction direction : Direction.values()) {
                BlockPos next = current.relative(direction);
-               if (this.level.hasChunkAt(next) && !visited.contains(next)) {
+               if (this.level.hasChunkAt(next) && visited.add(next)) {
                   BlockEntity entity = this.level.getBlockEntity(next);
                   if (entity instanceof MatterMachineBlockEntity) {
                      MatterMachineBlockEntity machine = (MatterMachineBlockEntity)entity;
-                     visited.add(next);
                      if (machine.getKind() == kind) {
                         result.add(machine);
                      }
                   } else if (PipeTransferUtil.isPipe(this.level.getBlockState(next))) {
-                     visited.add(next);
                      queue.addLast(next);
                   }
                }
@@ -300,15 +324,19 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
    public void load(CompoundTag tag) {
       super.load(tag);
       this.entries.clear();
+      this.entryIndex.clear();
       ListTag list = tag.getList("Items", 10);
       for (int i = 0; i < list.size(); i++) {
          CompoundTag item = list.getCompound(i);
          ItemStack stack = ItemStack.of(item.getCompound("Stack"));
          long count = item.getLong("Count");
          if (!stack.isEmpty() && count > 0L && isNetworkMaterial(stack)) {
-            this.entries.add(new ItemNetworkTerminalBlockEntity.Entry(stack.copyWithCount(1), count));
+            ItemStack storedStack = stack.copyWithCount(1);
+            this.entryIndex.putIfAbsent(new EntryKey(storedStack), this.entries.size());
+            this.entries.add(new ItemNetworkTerminalBlockEntity.Entry(storedStack, count));
          }
       }
+      this.contentVersion++;
       this.selectedIndex = tag.getInt("SelectedIndex");
       if (!this.validIndex(this.selectedIndex)) {
          this.selectedIndex = -1;
@@ -321,12 +349,38 @@ public final class ItemNetworkTerminalBlockEntity extends BlockEntity implements
    public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
       return new ItemNetworkTerminalMenu(id, inv, this, this.worldPosition);
    }
+   private static final class EntryKey {
+      private final ItemStack stack;
+      private final int hash;
+      private EntryKey(ItemStack stack) {
+         this.stack = stack;
+         this.hash = 31 * System.identityHashCode(stack.getItem()) + Objects.hashCode(stack.getTag());
+      }
+      @Override public int hashCode() { return this.hash; }
+      @Override public boolean equals(Object obj) {
+         return this == obj || (obj instanceof EntryKey other && ItemStack.isSameItemSameTags(this.stack, other.stack));
+      }
+   }
    private static final class Entry {
       private final ItemStack stack;
       private long count;
+      private @Nullable String lowercaseId;
+      private @Nullable String lowercaseName;
       private Entry(ItemStack stack, long count) {
          this.stack = stack;
          this.count = count;
+      }
+      private String lowercaseId() {
+         if (this.lowercaseId == null) {
+            this.lowercaseId = BuiltInRegistries.ITEM.getKey(this.stack.getItem()).toString().toLowerCase(Locale.ROOT);
+         }
+         return this.lowercaseId;
+      }
+      private String lowercaseName() {
+         if (this.lowercaseName == null) {
+            this.lowercaseName = this.stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+         }
+         return this.lowercaseName;
       }
    }
 }

@@ -49,6 +49,7 @@ public abstract class GoldPoweredMachineBlock extends BaseEntityBlock {
 
    @Nullable
    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+      if (level.isClientSide()) return null;
       return (tickerLevel, pos, tickerState, entity) -> {
          if (entity instanceof ElectricFurnaceBlockEntity furnace) {
             ElectricFurnaceBlockEntity.tick(tickerLevel, pos, tickerState, furnace);

@@ -48,6 +48,7 @@ public final class SuperCompressorBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.SUPER_COMPRESSOR.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         SuperCompressorBlockEntity.tick(tickerLevel, tickerPos, tickerState, (SuperCompressorBlockEntity) blockEntity)

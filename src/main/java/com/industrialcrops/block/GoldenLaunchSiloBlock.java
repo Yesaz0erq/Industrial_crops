@@ -55,6 +55,7 @@ public final class GoldenLaunchSiloBlock extends BaseEntityBlock {
             BlockState state,
             BlockEntityType<T> type
     ) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.GOLDEN_LAUNCH_SILO.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) -> GoldenLaunchSiloBlockEntity.tick(
                         tickerLevel,

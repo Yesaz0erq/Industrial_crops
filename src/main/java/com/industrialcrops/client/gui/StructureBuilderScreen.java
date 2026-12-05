@@ -12,6 +12,8 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -19,10 +21,13 @@ public final class StructureBuilderScreen extends AbstractContainerScreen<Struct
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("industrialcrops", "textures/gui/structure_builder.png");
     private static final int WIDTH = 312, HEIGHT = 236;
     private static final int TEXT = 0xEDF5F6, MUTED = 0xAEC2C6, CYAN = 0x76E2D5, AMBER = 0xFFBF73;
-    private static final String[] SIZES = {"16×16", "32×16", "32×32", "48×48"};
+    private static final Component[] SIZE_COMPONENTS = {
+        Component.literal("16×16"), Component.literal("32×16"), Component.literal("32×32"), Component.literal("48×48")
+    };
     private final boolean creative;
     private final Map<Item, Integer> stock = new HashMap<>();
     private int displayStatus;
+    private int lastType = -1, lastTier = -1;
     private Button target, tier, start, stop, refresh;
 
     public StructureBuilderScreen(StructureBuilderMenu menu, Inventory inventory, Component title) {
@@ -47,8 +52,10 @@ public final class StructureBuilderScreen extends AbstractContainerScreen<Struct
 
     @Override protected void init() {
         super.init();
+        lastType = -1;
+        lastTier = -1;
         target = button(11, 29, 105, 17, text("type.0"), 0);
-        tier = button(119, 29, 53, 17, Component.literal(SIZES[0]), 1);
+        tier = button(119, 29, 53, 17, SIZE_COMPONENTS[0], 1);
         button(139, 50, 15, 14, Component.literal("<"), 4).setTooltip(Tooltip.create(text("prev")));
         button(157, 50, 15, 14, Component.literal(">"), 5).setTooltip(Tooltip.create(text("next")));
         start = button(184, 196, 50, 15, text("start"), 2);
@@ -56,16 +63,39 @@ public final class StructureBuilderScreen extends AbstractContainerScreen<Struct
         refresh = button(269, 196, 33, 15, text("scan"), 6);
         refresh.setTooltip(Tooltip.create(text("refresh")));
         updateControls();
+        rebuildStock();
     }
 
     @Override protected void containerTick() {
         super.containerTick();
         updateControls();
+        rebuildStock();
+    }
+
+    @Override protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType type) {
+        super.slotClicked(slot, slotId, mouseButton, type);
+        rebuildStock();
+    }
+
+    private void rebuildStock() {
+        stock.clear();
+        for (int slot = 0; slot < StructureBuilderBlockEntity.MATERIAL_SLOTS; slot++) {
+            ItemStack stack = menu.getSlot(slot).getItem();
+            if (!stack.isEmpty()) stock.merge(stack.getItem(), stack.getCount(), Integer::sum);
+        }
     }
 
     private void updateControls() {
-        target.setMessage(text("type." + menu.type()));
-        tier.setMessage(Component.literal(SIZES[menu.tier()]));
+        int currentType = menu.type();
+        if (currentType != lastType) {
+            lastType = currentType;
+            target.setMessage(text("type." + currentType));
+        }
+        int currentTier = menu.tier();
+        if (currentTier != lastTier) {
+            lastTier = currentTier;
+            tier.setMessage(SIZE_COMPONENTS[currentTier]);
+        }
         target.active = !menu.running() && menu.anchorMode() == 0;
         tier.active = !menu.running() && menu.anchorMode() != 2;
         start.active = !menu.running() && menu.status() != 2;
@@ -109,11 +139,6 @@ public final class StructureBuilderScreen extends AbstractContainerScreen<Struct
         label(g, text("ledger"), 185, 31, 68, TEXT);
         right(g, creative ? text("free") : text("missing"), 300, 31, creative ? CYAN : AMBER);
 
-        stock.clear();
-        for (int slot = 0; slot < StructureBuilderBlockEntity.MATERIAL_SLOTS; slot++) {
-            ItemStack stack = menu.getSlot(slot).getItem();
-            if (!stack.isEmpty()) stock.merge(stack.getItem(), stack.getCount(), Integer::sum);
-        }
         boolean missing = false;
         for (int row = 0; row < StructureBuilderBlockEntity.MATERIAL_ROWS; row++) {
             ItemStack material = menu.material(row);

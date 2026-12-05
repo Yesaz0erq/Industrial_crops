@@ -43,17 +43,23 @@ public final class FluxOreGelItem extends Item {
       return stack;
    }
 
+   @SuppressWarnings("deprecation")
    public static Set<ResourceLocation> ingots(ItemStack stack) {
-      return FluxOreIndex.readIds(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag());
+      CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+      return data == null ? Set.of() : FluxOreIndex.readIds(data.getUnsafe());
    }
 
+   @SuppressWarnings("deprecation")
    public static String world(ItemStack stack) {
-      return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getString(FluxOreIndex.TAG_WORLD);
+      CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+      return data == null ? "" : data.getUnsafe().getString(FluxOreIndex.TAG_WORLD);
    }
 
    @Override
+   @SuppressWarnings("deprecation")
    public boolean isFoil(ItemStack stack) {
-      return !ingots(stack).isEmpty();
+      CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+      return data != null && FluxOreIndex.hasAnyId(data.getUnsafe());
    }
 
    @Override
@@ -61,7 +67,8 @@ public final class FluxOreGelItem extends Item {
       if (target.getType() != EntityType.SLIME || !(target instanceof Slime slime)) {
          return InteractionResult.PASS;
       }
-      if (ingots(stack).isEmpty()) {
+      Set<ResourceLocation> ids = ingots(stack);
+      if (ids.isEmpty()) {
          if (!player.level().isClientSide()) {
             player.displayClientMessage(Component.translatable("message.industrialcrops.flux_ore_gel.blank").withStyle(ChatFormatting.RED), true);
          }
@@ -72,7 +79,7 @@ public final class FluxOreGelItem extends Item {
          if (flux == null) return InteractionResult.FAIL;
          flux.moveTo(slime.getX(), slime.getY(), slime.getZ(), slime.getYRot(), 0.0F);
          flux.finalizeSpawn(server, server.getCurrentDifficultyAt(slime.blockPosition()), MobSpawnType.CONVERSION, null);
-         flux.learn(ingots(stack));
+         flux.learn(ids);
          if (slime.hasCustomName()) flux.setCustomName(slime.getCustomName());
          slime.discard();
          server.addFreshEntity(flux);

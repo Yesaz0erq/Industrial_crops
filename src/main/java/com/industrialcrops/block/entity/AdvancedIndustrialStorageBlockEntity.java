@@ -40,6 +40,9 @@ public class AdvancedIndustrialStorageBlockEntity extends BlockEntity implements
       }
    };
    private boolean dimensionTicketRequested;
+   protected boolean cellStatsDirty = true;
+   protected int cachedUnlockedSlots;
+   private boolean loadingInventories;
    private final ItemStackHandler dimensionUpgrade = new ItemStackHandler(1) {
       public int getSlotLimit(int slot) {
          return 1;
@@ -50,8 +53,10 @@ public class AdvancedIndustrialStorageBlockEntity extends BlockEntity implements
       }
 
       protected void onContentsChanged(int slot) {
-         AdvancedIndustrialStorageBlockEntity.this.setChanged();
-         AdvancedIndustrialStorageBlockEntity.this.refreshDimensionTicket();
+         if (!AdvancedIndustrialStorageBlockEntity.this.loadingInventories) {
+            AdvancedIndustrialStorageBlockEntity.this.setChanged();
+            AdvancedIndustrialStorageBlockEntity.this.refreshDimensionTicket();
+         }
       }
    };
    private final ItemStackHandler cellInventory = new ItemStackHandler(6) {
@@ -64,7 +69,10 @@ public class AdvancedIndustrialStorageBlockEntity extends BlockEntity implements
       }
 
       protected void onContentsChanged(int slot) {
-         AdvancedIndustrialStorageBlockEntity.this.setChanged();
+         AdvancedIndustrialStorageBlockEntity.this.onCellInventoryChanged();
+         if (!AdvancedIndustrialStorageBlockEntity.this.loadingInventories) {
+            AdvancedIndustrialStorageBlockEntity.this.setChanged();
+         }
       }
    };
    private final ItemStackHandler storageInventory = new BulkStorageItemHandler(5184) {
@@ -93,7 +101,10 @@ public class AdvancedIndustrialStorageBlockEntity extends BlockEntity implements
       }
 
       protected void onContentsChanged(int slot) {
-         AdvancedIndustrialStorageBlockEntity.this.setChanged();
+         if (!AdvancedIndustrialStorageBlockEntity.this.loadingInventories) {
+            AdvancedIndustrialStorageBlockEntity.this.onStorageSlotChanged(slot);
+            AdvancedIndustrialStorageBlockEntity.this.setChanged();
+         }
       }
    };
    private final IItemHandler basic_pipeItemHandler = new IItemHandler() {
@@ -229,14 +240,32 @@ public class AdvancedIndustrialStorageBlockEntity extends BlockEntity implements
       return this.basic_pipeItemHandler;
    }
 
-   public int getUnlockedStorageSlots() {
+   protected void onCellInventoryChanged() {
+      this.cellStatsDirty = true;
+   }
+
+   protected void onStorageSlotChanged(int slot) {
+   }
+
+   protected void onStorageReloaded() {
+   }
+
+   protected void refreshCellStats() {
       int capacityUnits = 0;
 
       for (int slot = 0; slot < 6; slot++) {
          capacityUnits += this.storageCellMultiplier(this.cellInventory.getStackInSlot(slot));
       }
 
-      return Math.min(5184, capacityUnits * 54);
+      this.cachedUnlockedSlots = Math.min(5184, capacityUnits * 54);
+      this.cellStatsDirty = false;
+   }
+
+   public int getUnlockedStorageSlots() {
+      if (this.cellStatsDirty) {
+         this.refreshCellStats();
+      }
+      return this.cachedUnlockedSlots;
    }
 
    public boolean isStorageSlotUnlocked(int slot) {
@@ -362,28 +391,35 @@ public class AdvancedIndustrialStorageBlockEntity extends BlockEntity implements
    }
 
    private void readInventories(CompoundTag tag, Provider registries) {
-      if (this.hasFluidStorage()) {
-         this.tank.setFluid(FluidStack.EMPTY);
-         if (tag.contains("Fluid")) {
-            this.tank.readFromNBT(registries, tag.getCompound("Fluid"));
+      this.loadingInventories = true;
+      try {
+         if (this.hasFluidStorage()) {
+            this.tank.setFluid(FluidStack.EMPTY);
+            if (tag.contains("Fluid")) {
+               this.tank.readFromNBT(registries, tag.getCompound("Fluid"));
+            }
+
+            if (this.tank.getFluidAmount() > 64000) {
+               this.tank.getFluid().setAmount(64000);
+            }
          }
 
-         if (this.tank.getFluidAmount() > 64000) {
-            this.tank.getFluid().setAmount(64000);
+         if (tag.contains("Cells")) {
+            readFixedSizeInventory(this.cellInventory, 6, tag.getCompound("Cells"), registries);
          }
-      }
 
-      if (tag.contains("Cells")) {
-         readFixedSizeInventory(this.cellInventory, 6, tag.getCompound("Cells"), registries);
-      }
+         if (tag.contains("Storage")) {
+            readFixedSizeInventory(this.storageInventory, 5184, tag.getCompound("Storage"), registries);
+         }
 
-      if (tag.contains("Storage")) {
-         readFixedSizeInventory(this.storageInventory, 5184, tag.getCompound("Storage"), registries);
+         if (tag.contains("DimensionUpgrade")) {
+            readFixedSizeInventory(this.dimensionUpgrade, 1, tag.getCompound("DimensionUpgrade"), registries);
+         }
+      } finally {
+         this.loadingInventories = false;
       }
-
-      if (tag.contains("DimensionUpgrade")) {
-         readFixedSizeInventory(this.dimensionUpgrade, 1, tag.getCompound("DimensionUpgrade"), registries);
-      }
+      this.onCellInventoryChanged();
+      this.onStorageReloaded();
    }
 
    private static void readFixedSizeInventory(ItemStackHandler target, int expectedSize, CompoundTag tag, Provider registries) {

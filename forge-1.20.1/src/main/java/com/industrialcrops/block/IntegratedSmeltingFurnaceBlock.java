@@ -44,6 +44,7 @@ public final class IntegratedSmeltingFurnaceBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.INTEGRATED_SMELTING_FURNACE.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         IntegratedSmeltingFurnaceBlockEntity.tick(tickerLevel, tickerPos, tickerState, (IntegratedSmeltingFurnaceBlockEntity) blockEntity)

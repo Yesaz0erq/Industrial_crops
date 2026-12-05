@@ -1,18 +1,22 @@
 package com.industrialcrops.curios;
 
 import java.util.ArrayList;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent.Post;
 
 public final class CarroteAdvancedEffects {
@@ -29,9 +33,25 @@ public final class CarroteAdvancedEffects {
 
    @SubscribeEvent
    public static void tick(Post var0) {
-      if (var0.getEntity() instanceof ServerPlayer var1 && var1.isAlive() && CarroteCuriosEffects.has(var1, CarroteCuriosItems.RESISTANCE)) {
+      if (var0.getEntity() instanceof ServerPlayer var1 && var1.isAlive()) {
+         if (var1.tickCount % 10 == 0 && !var1.getActiveEffects().isEmpty() && CarroteCuriosEffects.has(var1, CarroteCuriosItems.PURIFY)) {
+            ArrayList<Holder<MobEffect>> harmful = null;
+            for (MobEffectInstance inst : var1.getActiveEffects()) {
+               if (inst.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+                  if (harmful == null) harmful = new ArrayList<>();
+                  harmful.add(inst.getEffect());
+               }
+            }
+            if (harmful != null) {
+               for (Holder<MobEffect> eff : harmful) {
+                  var1.removeEffect(eff);
+               }
+            }
+         }
+
          long var5 = var1.level().getGameTime();
-         if (var1.getPersistentData().getLong("carrote_curios:absorption_ready") > var5) {
+         if (var1.getPersistentData().getLong("carrote_curios:absorption_ready") > var5
+               || !CarroteCuriosEffects.has(var1, CarroteCuriosItems.RESISTANCE)) {
             return;
          }
 
@@ -47,17 +67,46 @@ public final class CarroteAdvancedEffects {
    }
 
    @SubscribeEvent
+   public static void preventHarmfulEffect(MobEffectEvent.Applicable event) {
+      MobEffectInstance inst = event.getEffectInstance();
+      if (inst != null && inst.getEffect().value().getCategory() == MobEffectCategory.HARMFUL
+            && CarroteCuriosEffects.has(event.getEntity(), CarroteCuriosItems.PURIFY)) {
+         event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+      }
+   }
+
+   public static void applyLifesteal(LivingEntity attacker, LivingEntity victim, float damage) {
+      if (attacker == null || attacker == victim || !attacker.isAlive() || !Float.isFinite(damage) || damage <= 0.0F) {
+         return;
+      }
+      int copies = CarroteCuriosEffects.count(attacker, CarroteCuriosItems.VAMPIRE);
+      if (copies <= 0) {
+         return;
+      }
+      float missing = attacker.getMaxHealth() - attacker.getHealth();
+      if (missing <= 0.0F) {
+         return;
+      }
+      float heal = Math.min(missing, damage * 0.20F * copies);
+      if (Float.isFinite(heal) && heal > 0.0F) {
+         attacker.heal(heal);
+      }
+   }
+
+   @SubscribeEvent
    public static void expel(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post var0) {
       LivingEntity var1 = var0.getEntity();
-      if (!var1.level().isClientSide() && !(var0.getNewDamage() <= 0.0F) && !var1.getActiveEffects().isEmpty()) {
-         if (!(var0.getSource().getEntity() instanceof LivingEntity var2) || var2 == var1 || !CarroteCuriosEffects.has(var2, CarroteCuriosItems.EXPEL)) {
+      if (!var1.level().isClientSide() && !(var0.getNewDamage() <= 0.0F)) {
+         if (!(var0.getSource().getEntity() instanceof LivingEntity var2) || var2 == var1) {
             return;
          }
-
-         if (var1.removeAllEffects()) {
-            if (var1.level() instanceof ServerLevel var5) {
-               var5.sendParticles(ParticleTypes.WAX_OFF, var1.getX(), var1.getY() + (double)var1.getBbHeight() * 0.6, var1.getZ(), 12, 0.35, 0.4, 0.35, 0.02);
-               var5.playSound(null, var1.blockPosition(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.6F, 1.6F);
+         applyLifesteal(var2, var1, var0.getNewDamage());
+         if (!var1.getActiveEffects().isEmpty() && CarroteCuriosEffects.has(var2, CarroteCuriosItems.EXPEL)) {
+            if (var1.removeAllEffects()) {
+               if (var1.level() instanceof ServerLevel var5) {
+                  var5.sendParticles(ParticleTypes.WAX_OFF, var1.getX(), var1.getY() + (double)var1.getBbHeight() * 0.6, var1.getZ(), 12, 0.35, 0.4, 0.35, 0.02);
+                  var5.playSound(null, var1.blockPosition(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.6F, 1.6F);
+               }
             }
          }
       }

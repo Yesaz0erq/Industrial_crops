@@ -93,6 +93,12 @@ final class FieldGuideContent {
                   "industrialcrops:rapid_breeding_feed_bag",
                   "industrialcrops:resistance_boost_feed_bag"
                )
+            ),
+            new FieldGuideContent.Page(
+               "block.industrialcrops.iron_mixer",
+               "guide.industrialcrops.crops.iron_mixer.body",
+               "industrialcrops:iron_mixer",
+               List.of("industrialcrops:mixer", "industrialcrops:iron_device_casing", "industrialcrops:empty_bag")
             )
          )
       ),

@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 /** Renders the flying explosive potato using the same item model shown in the silo slot. */
 public final class GoldenRocketRenderer extends EntityRenderer<GoldenRocketEntity> {
     private final ItemRenderer itemRenderer;
+    private ItemStack rocketStack = ItemStack.EMPTY;
 
     public GoldenRocketRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -33,12 +34,15 @@ public final class GoldenRocketRenderer extends EntityRenderer<GoldenRocketEntit
             MultiBufferSource buffer,
             int packedLight
     ) {
+        if (rocketStack.isEmpty()) {
+            rocketStack = new ItemStack(ModItems.EXPLOSIVE_POTATO.get());
+        }
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - rocket.getYRot()));
         poseStack.mulPose(Axis.XP.rotationDegrees(rocket.getXRot()));
         poseStack.scale(0.9F, 0.9F, 0.9F);
         itemRenderer.renderStatic(
-                new ItemStack(ModItems.EXPLOSIVE_POTATO.get()),
+                rocketStack,
                 ItemDisplayContext.FIXED,
                 packedLight,
                 OverlayTexture.NO_OVERLAY,

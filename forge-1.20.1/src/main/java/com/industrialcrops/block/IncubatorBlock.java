@@ -47,6 +47,7 @@ public final class IncubatorBlock extends BaseEntityBlock {
             BlockState state,
             BlockEntityType<T> type
     ) {
+        if (level.isClientSide()) return null;
         return type == ModBlockEntities.INCUBATOR.get()
                 ? (tickerLevel, tickerPos, tickerState, blockEntity) ->
                         IncubatorBlockEntity.tick(tickerLevel, tickerPos, tickerState, (IncubatorBlockEntity) blockEntity)
