@@ -5,11 +5,11 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = Player.class, priority = 1500)
@@ -32,10 +32,11 @@ public abstract class CarrotePlayerDamageMixin {
         return !CarroteCombat.breaches(attacker, target) && original.call(target, attacker);
     }
 
-    @Redirect(method = "attack", at = @At(value = "INVOKE",
+    @WrapOperation(method = "attack", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
-    private boolean carrote$attack(Entity victim, DamageSource source, float amount) {
-        return CarroteCombat.attack(victim, source, amount);
+    private boolean carrote$attack(Entity victim, DamageSource source, float amount, Operation<Boolean> original) {
+        return victim instanceof LivingEntity living && CarroteCombat.handles(living, source)
+                ? CarroteCombat.hurt(living, source, amount) : original.call(victim, source, amount);
     }
 
     @Inject(method = "hurt", at = @At("HEAD"), cancellable = true)

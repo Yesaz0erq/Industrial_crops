@@ -1,6 +1,8 @@
 package com.industrialcrops.mixin.client;
 
 import com.industrialcrops.IndustrialCrops;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.advancements.AdvancementTab;
 import net.minecraft.resources.ResourceLocation;
@@ -8,7 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AdvancementTab.class)
@@ -27,7 +28,7 @@ public abstract class AdvancementTabBackgroundMixin {
         this.industrialcrops$backgroundDrawn = false;
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "drawContents",
             at = @At(
                     value = "INVOKE",
@@ -44,10 +45,11 @@ public abstract class AdvancementTabBackgroundMixin {
             int width,
             int height,
             int textureWidth,
-            int textureHeight
+            int textureHeight,
+            Operation<Void> original
     ) {
         if (!INDUSTRIALCROPS$SPACE_BACKGROUND.equals(texture)) {
-            graphics.blit(texture, x, y, u, v, width, height, textureWidth, textureHeight);
+            original.call(graphics, texture, x, y, u, v, width, height, textureWidth, textureHeight);
             return;
         }
 
